@@ -419,6 +419,7 @@ class CfgFunctions
             class generateRoadblock {};
 
             class initVarCommon {};
+            class initVarUltimate {};
             class initVarServer {};
 
             class initVehClassToCrew {};

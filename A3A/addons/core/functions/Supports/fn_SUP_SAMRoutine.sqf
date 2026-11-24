@@ -73,17 +73,18 @@ while {true} do
     private _intercept = (getPosASL _launcher) getPos [250, _dir] vectorAdd [0,0,300];
     private _isBlocked = terrainIntersectASL [_intercept, getPosASL _targetObj];
     _launcher doWatch _intercept;
+    // Acquisition tunables live in fn_initVarUltimate.sqf (A3U_sam*).
     if (_isBlocked) then {
         // Terrain masks the target: shed lock quickly so ducking behind a ridge actually breaks the
         // engagement instead of only delaying it. Rewards nap-of-earth routing past known SAM sites.
-        _acquisition = (_acquisition - 0.3) max 0;
+        _acquisition = (_acquisition - (missionNamespace getVariable ["A3U_samBlockedLockLoss", 0.3])) max 0;
     } else {
         // Clear LOS: acquisition speed scales with the target's height above ground. A nap-of-earth
-        // aircraft (<=30 m AGL) effectively can't be locked; it climbs linearly to the full rate at
-        // >=150 m. This rewards flying low/tactically and keeps low helicopters survivable while
-        // leaving high-altitude cruising exposed as before. See docs/ARCHITECTURE.md (system 2).
+        // aircraft (at/below A3U_samAltMin) effectively can't be locked; it climbs linearly to the full
+        // rate at A3U_samAltMax. This rewards flying low/tactically and keeps low helicopters survivable
+        // while leaving high-altitude cruising exposed as before. See docs/ARCHITECTURE.md (system 2).
         private _agl = (getPosATL _targetObj) select 2;
-        private _gain = linearConversion [30, 150, _agl, 0, 0.1, true];
+        private _gain = linearConversion [(missionNamespace getVariable ["A3U_samAltMin", 30]), (missionNamespace getVariable ["A3U_samAltMax", 150]), _agl, 0, (missionNamespace getVariable ["A3U_samAcqGainMax", 0.1]), true];
         _acquisition = (_acquisition + _gain) min 1;
     };
     if (_acquisition < 1) then { sleep 1; continue };
@@ -98,8 +99,8 @@ while {true} do
     // Only share this aircraft contact with the rest of the side briefly. Previously 300s, which let
     // every AA asset on the map hold a lock on the player for 5 minutes off a single detection; a
     // short window lets the contact decay so distant AA can't track you without their own line of
-    // sight. See docs/ARCHITECTURE.md (system 2).
-    _side reportRemoteTarget [_targetObj, 30];
+    // sight. Tunable A3U_samContactShareTime (fn_initVarUltimate.sqf). See docs/ARCHITECTURE.md (system 2).
+    _side reportRemoteTarget [_targetObj, (missionNamespace getVariable ["A3U_samContactShareTime", 30])];
     _launcher fireAtTarget [_targetObj];
     [_reveal, getPosATL _targetObj, _side, "SAM", _targetObj, 60] spawn A3A_fnc_showInterceptedSupportCall;
     _missiles = _missiles - 1;

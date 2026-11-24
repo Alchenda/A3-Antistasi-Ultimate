@@ -79,6 +79,15 @@
   store), guarded on the vehicle actually having a CM launcher. Runs where the vehicle is local
   (player client or owning HC), so locality-safe.
 
+## Tunables
+
+All gameplay parameters that deviate from stock Antistasi live in a single file,
+`A3A/addons/core/functions/init/fn_initVarUltimate.sqf`, under the `A3U_` namespace (registered
+in `CfgFunctions.hpp`, called from the end of `fn_initVarCommon.sqf` so it runs on both client and
+server). Covers all four systems above plus the tactical-AI knobs. The function bodies read each
+value via `missionNamespace getVariable ["A3U_xxx", <default>]`; new tunable parameters must be
+declared there rather than hard-coded.
+
 ## Verification
 
 - **Static:** SQF is hand-validated against the conventions cheat-sheet; `AntistasiBuilder.exe`

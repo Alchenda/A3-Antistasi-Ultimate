@@ -58,12 +58,14 @@ if(_group getVariable ["A3A_canCallSupportAt", -1] < time) then {
 // you; a vague contact lands harassing fire in the wrong place; only a well-spotted target gets an
 // accurate drop. See docs/ARCHITECTURE.md (system 1).
 if (PATCOM_ARTILLERY_MANAGER) then {
+    // Accuracy tunables live in fn_initVarUltimate.sqf (A3U_arty*).
+    private _knowMin = missionNamespace getVariable ["A3U_artyKnowledgeMin", 0.2];
     private _knowledge = (side _group) knowsAbout _killer;
-    if (_knowledge > 0.2) then {                            // effectively blind to the killer: no fire mission
-        // Aim-point error grows as knowledge drops: ~15 m when well spotted (>=3.5), up to ~350 m on a vague contact.
-        private _spread = linearConversion [0.2, 3.5, _knowledge, 350, 15, true];
+    if (_knowledge > _knowMin) then {                       // effectively blind to the killer: no fire mission
+        // Aim-point error grows as knowledge drops: tightest when well spotted, widest on a vague contact.
+        private _spread = linearConversion [_knowMin, (missionNamespace getVariable ["A3U_artyKnowledgeFull", 3.5]), _knowledge, (missionNamespace getVariable ["A3U_artySpreadMax", 350]), (missionNamespace getVariable ["A3U_artySpreadMin", 15]), true];
         private _targetPos = _killer getPos [_spread * (random 1), random 360];
-        [_targetPos, (random 150) max _spread, "HE", (round (1 + tierWar / 2)), _group] call A3A_fnc_artilleryFireMission;
+        [_targetPos, (random (missionNamespace getVariable ["A3U_artyScatterMin", 150])) max _spread, "HE", (round (1 + tierWar / 2)), _group] call A3A_fnc_artilleryFireMission;
     };
 };
 
@@ -73,15 +75,16 @@ if (!fleeing leader _group and random 1 < 0.5) then
     private _flee = 2 - _courage - (count _activeGroupMembers / count units _group);
     // DCO-style "overrun" morale: also weigh the local force balance. A group badly outnumbered by
     // nearby enemies routs sooner; one that still holds the numbers stands and fights back. Conservative
-    // nudge on the existing roll, clamped below. Toggle: A3A_tacticalAI_overrun. See docs/TACTICAL_AI.md.
-    if (A3A_tacticalAI_overrun) then {
+    // nudge on the existing roll, clamped below. Tunables live in fn_initVarUltimate.sqf (A3U_overrun*,
+    // toggle A3U_tacticalAI_overrun). See docs/TACTICAL_AI.md.
+    if (missionNamespace getVariable ["A3U_tacticalAI_overrun", true]) then {
         private _anchor = leader _group;
         if (alive _anchor) then {
             private _enemySide = side _killer;
-            private _nearEnemies = count ((_anchor nearEntities ["Man", 150]) select {alive _x && {side _x == _enemySide}});
+            private _nearEnemies = count ((_anchor nearEntities ["Man", (missionNamespace getVariable ["A3U_overrunRadius", 150])]) select {alive _x && {side _x == _enemySide}});
             private _ratio = _nearEnemies / (1 max count _activeGroupMembers);
-            // even numbers: no change; heavily outnumbered: rout sooner (up to +0.6); we dominate: hold (down to -0.3)
-            _flee = _flee + (((_ratio - 1) * 0.3) max (-0.3) min 0.6);
+            // even numbers: no change; heavily outnumbered: rout sooner; we dominate: hold.
+            _flee = _flee + (((_ratio - 1) * (missionNamespace getVariable ["A3U_overrunRatioScale", 0.3])) max (missionNamespace getVariable ["A3U_overrunFleeMin", -0.3]) min (missionNamespace getVariable ["A3U_overrunFleeMax", 0.6]));
         };
     };
     _group allowFleeing (_flee max 0 min 1);

@@ -38,9 +38,11 @@ Supporting pieces already present and reused here: `fn_suppressingFire`, `fn_cha
 
 | Global | Default | Meaning |
 |---|---|---|
-| `A3A_tacticalAI_overrun` | `true` | DCO-style "overrun" morale weighting on the kill-reaction flee decision |
+| `A3U_tacticalAI_overrun` | `true` | DCO-style "overrun" morale weighting on the kill-reaction flee decision |
 
-(Further stages add their own `A3A_tacticalAI_*` toggles here; promote to GUI Params later.)
+All tunables are declared in `A3A/addons/core/functions/init/fn_initVarUltimate.sqf` (the single
+`A3U_` tunables file). Further stages add their own `A3U_tacticalAI_*` toggles there; promote to GUI
+Params later.
 
 ## Staged plan
 
@@ -51,7 +53,7 @@ Supporting pieces already present and reused here: `fn_suppressingFire`, `fn_cha
 2. **Overrun morale (DCO signature)** — `core/functions/AI/fn_AIreactOnKill.sqf`: the existing flee
    roll now also weighs **local force balance** (nearby enemies vs. surviving members). Badly
    outnumbered → rout sooner; still holding the numbers → stand and fight. Conservative nudge
-   (±0.3/+0.6 on the existing value, clamped 0..1), gated by `A3A_tacticalAI_overrun`.
+   (±0.3/+0.6 on the existing value, clamped 0..1), gated by `A3U_tacticalAI_overrun`.
 
 ### Stage 2 — PLANNED: cover use ("Fighting Positions") + suppression gating
 - A new reactive "get to cover under fire" behavior (distinct from the wounded-only `fn_unitGetToCover`,

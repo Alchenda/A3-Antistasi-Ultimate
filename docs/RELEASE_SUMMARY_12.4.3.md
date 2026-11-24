@@ -12,7 +12,7 @@ This release is themed around **air & artillery fairness** (branch `fix/air-arti
 Arma's stock IR-decoy geometry is fragile — enemy missiles routinely flew straight through a flare burst and killed friendly/player aircraft anyway. Countermeasures felt useless.
 
 ### How it works now
-When a friendly aircraft **ejects a flare/chaff round** — you pressing the countermeasure key, or an AI pilot popping flares when locked up — the game rolls a success chance (`A3A_airFlareDecoyChance`, default **0.9**). On success, any guided missile currently closing on the aircraft is actively **steered into the flares** and misses.
+When a friendly aircraft **ejects a flare/chaff round** — you pressing the countermeasure key, or an AI pilot popping flares when locked up — the game rolls a success chance (`A3U_airFlareDecoyChance`, default **0.9**). On success, any guided missile currently closing on the aircraft is actively **steered into the flares** and misses.
 
 Key behaviours:
 - **Deploy-driven, not passive.** Nothing happens unless countermeasures are actually fired. No flares deployed = the missile hits (this is intentional — it rewards active defence).
@@ -24,29 +24,35 @@ Key behaviours:
 Tested in-game on a listen host against a CUP `CUP_M_Stinger_AA`: deploying flares steered the missile off and it missed; not deploying let it hit.
 
 ### Separate, automatic rule (unchanged by the above)
-**Look-down defeat:** hugging the deck (below `A3A_airJetLockBreakAlt`, default **50 m** AGL) breaks a *jet-fired* missile's lock automatically — this models terrain/ground-clutter masking and does **not** require flares.
+**Look-down defeat:** hugging the deck (below `A3U_airJetLockBreakAlt`, default **50 m** AGL) breaks a *jet-fired* missile's lock automatically — this models terrain/ground-clutter masking and does **not** require flares.
 
 ---
 
-## Tunable settings (in `A3A/addons/core/functions/init/fn_initVarCommon.sqf`)
+## Tunable settings — all in one file: `A3A/addons/core/functions/init/fn_initVarUltimate.sqf`
+
+Every Antistasi Ultimate gameplay deviation from stock is now a single named `A3U_` variable in
+`fn_initVarUltimate.sqf`. Edit balance there and nowhere else — the function bodies read these at
+runtime. Headline air-defence knobs:
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `A3A_airFlareDecoyChance` | `0.9` | Chance (0–1) that a countermeasure deployment defeats the inbound missile. `0` = vanilla engine behaviour only. |
-| `A3A_airJetLockBreakAlt` | `50` | Altitude (m AGL) below which a jet-fired missile loses lock (look-down defeat). `0` disables. |
-| `A3A_airDamageAbsorb` | `0.4` | Share (0–1) of each incoming hit absorbed by friendly air so one missile isn't an instant kill. |
+| `A3U_airFlareDecoyChance` | `0.9` | Chance (0–1) that a countermeasure deployment defeats the inbound missile. `0` = vanilla engine behaviour only. |
+| `A3U_airJetLockBreakAlt` | `50` | Altitude (m AGL) below which a jet-fired missile loses lock (look-down defeat). `0` disables. |
+| `A3U_airDamageAbsorb` | `0.4` | Share (0–1) of each incoming hit absorbed by friendly air so one missile isn't an instant kill. |
+| `A3U_decoyTrackTime` | `6` | Seconds the decoy keeps re-pinning inbound missiles. |
+| `A3U_decoyBurstCooldown` | `3` | Seconds; collapses one countermeasure burst into a single decoy window. |
 
-Other in-code constants you can tweak:
-- Decoy tracking window: **6 s** (`fn_decoyIncomingMissile.sqf`)
-- Per-burst cooldown: **3 s** (`fn_AIVEHinit.sqf`, `A3A_decoyCooldown`)
+The same file also holds the artillery-spotter, overrun-morale, air-crew, and enemy-SAM tunables —
+see the comments in `fn_initVarUltimate.sqf` for the full list.
 
 ---
 
 ## Files changed for the decoy feature
 - `A3A/addons/core/functions/AI/fn_decoyIncomingMissile.sqf` — **new**; the active decoy (type-filtered missile scan + continuous re-pin).
 - `A3A/addons/core/functions/CREATE/fn_AIVEHinit.sqf` — attaches the `IncomingMissile` (look-down) and `Fired` (deploy-driven decoy) handlers to every `teamPlayer` aircraft, placed so captured/pre-placed/modded airframes all get them.
-- `A3A/addons/core/functions/init/fn_initVarCommon.sqf` — the air-defence tunables.
-- `A3A/addons/core/CfgFunctions.hpp` — registers the new function.
+- `A3A/addons/core/functions/init/fn_initVarUltimate.sqf` — **new**; single home for all `A3U_` tunables (air defence, artillery, overrun, air crew, SAM).
+- `A3A/addons/core/functions/init/fn_initVarCommon.sqf` — calls `A3A_fnc_initVarUltimate` (tunables moved out to that file).
+- `A3A/addons/core/CfgFunctions.hpp` — registers `initVarUltimate` and `decoyIncomingMissile`.
 
 ---
 
@@ -63,4 +69,4 @@ Other in-code constants you can tweak:
 ## Follow-ups / known gaps
 - The decoy was verified at a forced 100%; worth a couple of passes at the real 0.9, and against jet-fired/radar AA.
 - The friendly-air **damage-absorb** `HandleDamage` handler still sits in the older first-init-only, faction-listed branch of `fn_AIVEHinit` — the same init-gap the decoy handler had. Worth relocating it the same way so captured/modded airframes get it too.
-- Optional: expose `A3A_airFlareDecoyChance` as a `Params.hpp` in-game setting.
+- Optional: expose `A3U_airFlareDecoyChance` (and the other `A3U_` tunables from `fn_initVarUltimate.sqf`) as `Params.hpp` in-game settings.

@@ -78,17 +78,18 @@ _group addVehicle _vehicle;
 // Player-side AI air crews get a piloting edge. Vanilla rebel pilots use the generic low infantry
 // skill, so friendly aircraft were near-useless and shot down almost immediately. Boost only
 // flight-relevant sub-skills, and give fixed-wing a sensible cruise height so they don't loiter in
-// the small-arms/MANPAD envelope. Tunable; see docs/ARCHITECTURE.md (system 3).
+// the small-arms/MANPAD envelope. Tunables in fn_initVarUltimate.sqf (A3U_airCrewSkill, A3U_airCruiseHeight).
 if (side _group == teamPlayer && {_vehicle isKindOf "Air"}) then {
+	private _skill = missionNamespace getVariable ["A3U_airCrewSkill", 1];
 	{
-		_x setSkill ["aimingAccuracy", 1];
-		_x setSkill ["aimingSpeed", 1];
-		_x setSkill ["spotDistance", 1];
-		_x setSkill ["spotTime", 1];
-		_x setSkill ["commanding", 1];
-		_x setSkill ["courage", 1];
+		_x setSkill ["aimingAccuracy", _skill];
+		_x setSkill ["aimingSpeed", _skill];
+		_x setSkill ["spotDistance", _skill];
+		_x setSkill ["spotTime", _skill];
+		_x setSkill ["commanding", _skill];
+		_x setSkill ["courage", _skill];
 	} forEach crew _vehicle;
-	if !(_isHeli) then { _vehicle flyInHeight 200 };
+	if !(_isHeli) then { _vehicle flyInHeight (missionNamespace getVariable ["A3U_airCruiseHeight", 200]) };
 };
 
 _group

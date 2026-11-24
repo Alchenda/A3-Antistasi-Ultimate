@@ -37,16 +37,16 @@ _veh setVehicleReportOwnPosition true;
 // Friendly aircraft missile defence. Attached here - BEFORE the already-initialised early-exit below, and
 // keyed on isKindOf "Air" rather than faction vehicle-list membership - so EVERY teamPlayer aircraft gets
 // it, including captured, pre-placed, re-initialised, or non-faction-listed airframes that the old
-// placement (deep in the first-init-only air branch) silently skipped. Idempotent via A3A_airDefenceInit.
-// Runs where the vehicle is local (player client or owning HC).
-if (_side == teamPlayer && {_veh isKindOf "Air"} && {!(_veh getVariable ["A3A_airDefenceInit", false])}) then {
-	_veh setVariable ["A3A_airDefenceInit", true];
+// placement (deep in the first-init-only air branch) silently skipped. Idempotent via A3U_airDefenceInit.
+// Runs where the vehicle is local (player client or owning HC). Tunables: fn_initVarUltimate.sqf (A3U_air*).
+if (_side == teamPlayer && {_veh isKindOf "Air"} && {!(_veh getVariable ["A3U_airDefenceInit", false])}) then {
+	_veh setVariable ["A3U_airDefenceInit", true];
 
 	// Look-down defeat (automatic, independent of countermeasures): hugging the deck below
-	// A3A_airJetLockBreakAlt breaks a jet-fired missile's lock via terrain/ground clutter.
+	// A3U_airJetLockBreakAlt breaks a jet-fired missile's lock via terrain/ground clutter.
 	_veh addEventHandler ["IncomingMissile", {
 		params ["_veh", "_ammo", "_firedBy"];
-		private _breakAlt = missionNamespace getVariable ["A3A_airJetLockBreakAlt", 50];
+		private _breakAlt = missionNamespace getVariable ["A3U_airJetLockBreakAlt", 50];
 		if (_breakAlt > 0 && {!isNull _firedBy} && {_firedBy isKindOf "Plane"} && {((getPosATL _veh) select 2) < _breakAlt}) then {
 			[_veh] spawn A3A_fnc_decoyIncomingMissile;
 		};
@@ -54,9 +54,9 @@ if (_side == teamPlayer && {_veh isKindOf "Air"} && {!(_veh getVariable ["A3A_ai
 
 	// Countermeasure-driven decoy: the active missile defeat fires only when the aircraft actually
 	// ejects a flare/chaff round - detected by launcher, ammo class, or ammo name, so vanilla and
-	// modded countermeasures all count. Each deployment rolls A3A_airFlareDecoyChance; on success the
+	// modded countermeasures all count. Each deployment rolls A3U_airFlareDecoyChance; on success the
 	// inbound missile is steered off. Fires for AI pilots too (they pop countermeasures when locked).
-	// The cooldown collapses one multi-round burst into a single decoy window.
+	// The cooldown (A3U_decoyBurstCooldown) collapses one multi-round burst into a single decoy window.
 	_veh addEventHandler ["Fired", {
 		params ["_veh", "_weapon", "_muzzle", "_mode", "_ammo"];
 		private _ammoL = toLower _ammo;
@@ -67,9 +67,9 @@ if (_side == teamPlayer && {_veh isKindOf "Air"} && {!(_veh getVariable ["A3A_ai
 			|| {_ammoL find "flare" >= 0}
 			|| {_ammoL find "chaff" >= 0};
 		if !(_isCM) exitWith {};
-		if ((_veh getVariable ["A3A_decoyCooldown", 0]) > time) exitWith {};   // one decoy window per burst
-		_veh setVariable ["A3A_decoyCooldown", time + 3];
-		if (random 1 <= (missionNamespace getVariable ["A3A_airFlareDecoyChance", 0.7])) then {
+		if ((_veh getVariable ["A3U_decoyCooldown", 0]) > time) exitWith {};   // one decoy window per burst
+		_veh setVariable ["A3U_decoyCooldown", time + (missionNamespace getVariable ["A3U_decoyBurstCooldown", 3])];
+		if (random 1 <= (missionNamespace getVariable ["A3U_airFlareDecoyChance", 0.9])) then {
 			[_veh] spawn A3A_fnc_decoyIncomingMissile;
 		};
 	}];
@@ -161,18 +161,18 @@ if (_veh isKindOf "Car" or {_veh isKindOf "Tank"}) then {
 
 			// Friendly aircraft missile defence (IncomingMissile EH) is now attached near the top of this
 			// function for all teamPlayer air, so it survives the already-initialised early-exit and does
-			// not depend on faction vehicle-list membership. See the A3A_airDefenceInit block above.
+			// not depend on faction vehicle-list membership. See the A3U_airDefenceInit block above.
 
 			// Friendly aircraft: absorb a fraction of each incoming hit so a single missile/burst
 			// doesn't instantly destroy the airframe, letting a tactically-flown aircraft limp home
 			// rather than vanish on first contact. Only ever reduces damage (never adds), scoped to
 			// player-side air, and the _delta scaling leaves wheel/minor hits essentially untouched.
-			// A3A_airDamageAbsorb is the share of incoming damage removed (0 = vanilla, 1 = invulnerable).
+			// A3U_airDamageAbsorb is the share of incoming damage removed (0 = vanilla, 1 = invulnerable).
 			if (_side == teamPlayer) then {
-				_veh setVariable ["A3A_airDamageAbsorb", missionNamespace getVariable ["A3A_airDamageAbsorb", 0.4]];
+				_veh setVariable ["A3U_airDamageAbsorb", missionNamespace getVariable ["A3U_airDamageAbsorb", 0.4]];
 				_veh addEventHandler ["HandleDamage", {
 					params ["_veh", "_selection", "_damage", "_source", "_ammo", "_hitIndex"];
-					private _absorb = _veh getVariable ["A3A_airDamageAbsorb", 0.4];
+					private _absorb = _veh getVariable ["A3U_airDamageAbsorb", 0.4];
 					private _old = if (_hitIndex < 0) then { damage _veh } else { _veh getHitIndex _hitIndex };
 					private _delta = _damage - _old;
 					if (_delta <= 0) exitWith { _damage };
