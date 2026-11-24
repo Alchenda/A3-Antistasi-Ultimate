@@ -50,6 +50,22 @@ PATCOM_AI_STATICS = true; // Allow AI to find and arm statics near their group.
 PATCOM_AI_STATIC_ARM = 120; // How long AI stay on static weapons after they arm them.
 
 ////////////////////////////////////////
+//   DECLARING TACTICAL AI VARIABLES  ///
+////////////////////////////////////////
+Info("Initialising Tactical AI Variables");
+
+A3A_tacticalAI_overrun = true; // DCO-style "overrun" morale: badly outnumbered groups rout sooner, groups holding the numbers stand and fight. See docs/TACTICAL_AI.md.
+
+////////////////////////////////////////
+//    DECLARING AIR TACTICS VARIABLES ///
+////////////////////////////////////////
+Info("Initialising Air Tactics Variables");
+
+A3A_airFlareDecoyChance = 0.9; // Chance (0..1) that deploying flares/chaff on a friendly aircraft actively decoys an inbound missile, instead of relying on Arma's fragile IR-seeker geometry. 0 = vanilla engine behaviour only.
+A3A_airDamageAbsorb = 0.4;     // Share (0..1) of each incoming hit absorbed by friendly aircraft so a single missile/burst isn't an instant kill. 0 = vanilla, 1 = invulnerable.
+A3A_airJetLockBreakAlt = 50;   // Altitude (m AGL) below which a missile fired by an enemy jet loses lock on friendly air (look-down/ground-clutter defeat). 0 disables this behaviour.
+
+////////////////////////////////////////
 //     DECLARING ITEM CATEGORIES     ///
 ////////////////////////////////////////
 Info("Declaring item categories");

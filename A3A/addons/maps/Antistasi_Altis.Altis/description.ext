@@ -1,8 +1,8 @@
 #include "..\missionDescription\master.hpp"
 
-OnLoadName = "$STR_antistasi_mission_info_Altis_mapname_short_text";
+OnLoadName = "Alchenda's Antistasis Fork";
 OnLoadMission = "$STR_antistasi_mission_info_Altis_blurb_text";
-briefingName = "$STR_antistasi_mission_info_Altis_mapname_text";
+briefingName = "Alchenda's Antistasis Fork";
 overviewText = "$STR_antistasi_mission_info_Altis_description_text";
 loadScreen = LOAD_SCREEN_IMAGE;
 overviewPicture = OVERVIEW_IMAGE;

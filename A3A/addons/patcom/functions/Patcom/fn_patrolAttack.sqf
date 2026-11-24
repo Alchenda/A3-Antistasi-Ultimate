@@ -60,8 +60,13 @@ if (PATCOM_AI_STATICS) then {
 private _waypointName = "PATCOM_PATROL_ATTACK";
 
 if ((waypointType [_group, currentWaypoint _group] != "SAD") || ((waypointName [_group, currentWaypoint _group]) != _waypointName)) then {
-    // Select random group in the array to attack.
-    private _targetGroup = selectRandom _knownEnemies;
+    // Engage the nearest known enemy group rather than a random one, so the group advances on the
+    // closest threat instead of wandering toward a contact that may be across the AO. See docs/TACTICAL_AI.md.
+    private _leaderPos = getPosATL leader _group;
+    private _targetGroup = _knownEnemies select 0;
+    {
+        if (_leaderPos distance2D (leader _x) < _leaderPos distance2D (leader _targetGroup)) then { _targetGroup = _x };
+    } forEach _knownEnemies;
 
     // Instead of taking the Perceived Position and creating a waypoint from there. We opt to get our own waypoint so we can add some variation.
     // Center Position | Min Radius | Max Radius | Min Object Distance | Water Mode | Max Gradient | ShoreMode

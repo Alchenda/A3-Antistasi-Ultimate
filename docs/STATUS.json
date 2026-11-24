@@ -1,0 +1,120 @@
+{
+  "generated": "2026-11-24",
+  "scope": "In-place gameplay fixes to Antistasi Ultimate SQF mod: mortar spotting network, enemy AA cross-map lock, friendly air effectiveness, flares/chaff. Original implementations only; no ported code. No autonomous loop, no art/P3D gates (not applicable to an SQF mission mod).",
+  "toolchain": {
+    "arma3_installed": true,
+    "arma3_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Arma 3",
+    "arma3_tools_found_default_path": false,
+    "hemtt_on_path": false,
+    "repo_builder_present": "AntistasiBuilder.exe (repo root)",
+    "note": "This project does not use HEMTT; it builds with AntistasiBuilder.exe / Arma 3 Addon Builder. CBA_A3 is a hard dependency."
+  },
+  "gates": {
+    "static_build": {
+      "status": "NOT_RUN",
+      "reason": "AntistasiBuilder/Arma 3 Tools not confirmed on this machine; build not executed this session. SQF hand-validated against project conventions only."
+    },
+    "in_game_singleplayer": {
+      "status": "BLOCKED",
+      "reason": "Not executed this session. Requires launching Arma 3 with the built mod + CBA. Game is installed but this was not performed; gameplay feel is unverified."
+    },
+    "multiplayer_dedicated_hc": {
+      "status": "BLOCKED",
+      "reason": "Requires a local dedicated server + client + headless client. Not executed this session."
+    }
+  },
+  "components": {
+    "mortar_spotting_network": {
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "confidence_build_safe": "high",
+      "confidence_behavior": "medium-high",
+      "files": ["A3A/addons/core/functions/AI/fn_AIreactOnKill.sqf"],
+      "summary": "PATCOM reaction-to-kill mortars now gate accuracy on (side _group) knowsAbout _killer. Blind side => no fire; vague contact => offset aim point + wide scatter; full contact => accurate as before.",
+      "risk": "low (single call site, contract of artilleryFireMission unchanged)",
+      "open": ["Expose thresholds as a Params.hpp setting (optional follow-up)."]
+    },
+    "friendly_air_countermeasures": {
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "confidence_build_safe": "high",
+      "confidence_behavior": "medium",
+      "files": ["A3A/addons/core/functions/CREATE/fn_AIVEHinit.sqf"],
+      "summary": "teamPlayer aircraft get the missile-defence handlers attached near the top of AIVEHinit (before the already-initialised early-exit, keyed on isKindOf Air, idempotent via A3A_airDefenceInit) so every player airframe gets them regardless of init path or faction-list membership. No auto-flare-burst: the decoy is driven by actual countermeasure deployment (see friendly_air_missile_decoy). Look-down defeat kept on IncomingMissile. Locality-safe (runs where vehicle is local).",
+      "risk": "low (additive EHs, vanilla commands, scoped to teamPlayer air)"
+    },
+    "friendly_air_missile_decoy": {
+      "status": "VERIFIED_INGAME",
+      "confidence_build_safe": "high",
+      "confidence_behavior": "high (confirmed on a listen host vs CUP_M_Stinger_AA: deploying flares steers the missile off and it misses; no deploy = hit)",
+      "files": ["A3A/addons/core/functions/AI/fn_decoyIncomingMissile.sqf", "A3A/addons/core/functions/CREATE/fn_AIVEHinit.sqf", "A3A/addons/core/CfgFunctions.hpp", "A3A/addons/core/functions/init/fn_initVarCommon.sqf"],
+      "summary": "A3A_fnc_decoyIncomingMissile is triggered by a Fired EH on teamPlayer air when a countermeasure is ejected (detected via launcher isKindOf CMFlareLauncher/CMDispenserLauncher, ammo isKindOf FlareCore/ChaffCore, or ammo name containing flare/chaff - so modded rounds like CUP CMflare_chaff_ammo count). On a tunable roll (A3A_airFlareDecoyChance, default 0.9) it finds MissileBase projectiles closing on the aircraft via a type-filtered nearestObjects [_veh, [MissileBase], 2500] and RE-PINS each every 0.1s for 6s to a decoy point (setMissileTarget objNull + setMissileTargetPos), dragging back seekers that reacquire. 3s cooldown collapses a burst into one window. Locality-safe: direct if missile local, else remoteExec'd to owner. Also spawned by the automatic look-down rule.",
+      "risk": "low (type-filtered scan per deployment window, friendly air only)",
+      "open": ["Verify at the production 0.9 (tested at forced 1.0) and against jet-fired/radar AA.", "Consider exposing A3A_airFlareDecoyChance as a Params.hpp setting (optional follow-up).", "The separate damage-absorb HandleDamage EH still sits in the first-init-only faction-listed air branch - same init-gap the decoy EH had; worth relocating the same way."]
+    },
+    "enemy_aa_crossmap_lock": {
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "confidence_build_safe": "high",
+      "confidence_behavior": "unverified (balance-sensitive, needs in-game check)",
+      "files": ["A3A/addons/core/functions/Supports/fn_SUP_SAMRoutine.sqf", "A3A/addons/core/functions/CREATE/fn_AIVEHinit.sqf"],
+      "summary": "reportRemoteTarget persistence cut 300s->30s AND setVehicleReceiveRemoteTargets now gated on radar (or teamPlayer) in fn_AIVEHinit, so non-radar AA with no line of sight can't receive datalinked contacts and lock the player from across the map. Player-side datalink unchanged.",
+      "risk": "low-moderate (one value change + one gated flag; tune after in-game testing)",
+      "open": ["Confirm radar AA still engage normally; confirm non-radar AA now rely on own sensors."]
+    },
+    "air_low_flying_reward": {
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "confidence_build_safe": "high",
+      "confidence_behavior": "unverified (balance-sensitive, needs in-game check)",
+      "files": ["A3A/addons/core/functions/Supports/fn_SUP_SAMRoutine.sqf"],
+      "summary": "SAM acquisition loop reworked: on clear LOS the per-tick acquisition gain scales with target AGL via linearConversion [30,150,agl,0,0.1] (nap-of-earth <=30m never locks, full 0.1/s at >=150m); when terrain blocks LOS acquisition sheds 0.3/tick instead of 0.1 so ducking behind a ridge breaks lock. Rewards low/tactical flight; keeps low helis survivable. Separately, missiles fired by enemy jets (isKindOf Plane) lose lock on friendly air below A3A_airJetLockBreakAlt (default 50m AGL) via the IncomingMissile handler calling A3A_fnc_decoyIncomingMissile, guaranteed (not chance-gated).",
+      "risk": "low (localized to the acquisition math in one support routine + one altitude/jet check in the IncomingMissile handler; no contract change)",
+      "open": ["Tune the 30/150 AGL band and 0.3 bleed after in-game feel check.", "SAM altitude gate only affects SAM support launchers; the jet look-down defeat covers Plane-fired missiles on all teamPlayer air.", "Tune A3A_airJetLockBreakAlt."]
+    },
+    "air_damage_absorb": {
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "confidence_build_safe": "high",
+      "confidence_behavior": "unverified (balance-sensitive, needs in-game check)",
+      "files": ["A3A/addons/core/functions/CREATE/fn_AIVEHinit.sqf"],
+      "summary": "teamPlayer air gets a HandleDamage EH that absorbs a share of each incoming damage increment (default 0.4 via A3A_airDamageAbsorb), only ever reducing damage, so a single hit no longer instantly destroys the airframe. Scoped to player air; no other HandleDamage handler exists on player air so no conflict.",
+      "risk": "low (additive, scoped to teamPlayer air, delta-based so minor hits unaffected)",
+      "open": ["Tune A3A_airDamageAbsorb (0=vanilla, 1=invuln) after in-game feel check.", "Expose as a Params.hpp setting (optional follow-up)."]
+    },
+    "friendly_air_skill_behavior": {
+      "status": "IMPLEMENTED_UNVERIFIED",
+      "confidence_build_safe": "high",
+      "confidence_behavior": "unverified (balance-sensitive, needs in-game check)",
+      "files": ["A3A/addons/core/functions/CREATE/fn_createVehicleCrew.sqf"],
+      "summary": "Player-side AI air crews get flight-relevant sub-skills set to 1 (aimingAccuracy/aimingSpeed/spotDistance/spotTime/commanding/courage); fixed-wing gets flyInHeight 200. Scoped to teamPlayer air at the single crew-creation site.",
+      "risk": "low (additive, scoped; flyInHeight may be overridden by player orders, which is fine)",
+      "open": ["Expose skill/height as Params.hpp settings (optional follow-up)."]
+    },
+    "tactical_ai": {
+      "goal": "Native DCO Soldier FSM-equivalent tactical AI (DCO/LAMBS can't run with Antistasi; original implementation only). Design: docs/TACTICAL_AI.md.",
+      "approach": "Additive, staged, toggled behaviors built on the existing fn_attackDrillAI FSM + PATCOM, not a rewrite. Each stage needs in-game validation before the next.",
+      "stage1": {
+        "status": "IMPLEMENTED_UNVERIFIED",
+        "confidence_build_safe": "high",
+        "confidence_behavior": "unverified (balance-sensitive, needs in-game check)",
+        "files": [
+          "A3A/addons/patcom/functions/Patcom/fn_patrolAttack.sqf",
+          "A3A/addons/core/functions/AI/fn_AIreactOnKill.sqf",
+          "A3A/addons/core/functions/init/fn_initVarCommon.sqf"
+        ],
+        "summary": "(1) PATCOM Patrol_Attack targets the nearest known enemy group instead of random. (2) DCO-style overrun morale: kill-reaction flee decision now weighs local force balance (nearby enemies vs survivors) to rout the outnumbered and steady the strong. Gated by A3A_tacticalAI_overrun (default true).",
+        "in_game_checks": [
+          "Confirm enemy groups advance on the closest threat, not a distant random one.",
+          "Overwhelm a small garrison and confirm it routs/surrenders sooner; engage an even/larger force and confirm it holds.",
+          "Set A3A_tacticalAI_overrun = false and confirm vanilla flee behavior returns."
+        ]
+      },
+      "stage2_cover_suppression": {"status": "PLANNED", "summary": "Reactive cover use (Fighting Positions) via fn_coverage + suppression gating. Toggle A3A_tacticalAI_cover."},
+      "stage3_fsm_for_patrol_groups": {"status": "PLANNED", "summary": "Give garrison/patrol (PATCOM) groups the fn_attackDrillAI combat FSM via handoff on contact, respecting the single-controller guard. Highest impact + risk. Toggle A3A_tacticalAI_fsm."},
+      "stage4_retreat_regroup": {"status": "PLANNED", "summary": "Organized fallback to a defensible friendly position instead of flee-off-map/surrender only. Toggle A3A_tacticalAI_retreat."},
+      "stage5_dco_extras": {"status": "PLANNED", "summary": "AI planting explosives on fortifications; crewing abandoned turreted vehicles. Evaluate value first."}
+    }
+  },
+  "constraints_observed": [
+    "No code ported from other mods (original implementations only).",
+    "No new unnamespaced globals; no new remoteExec.",
+    "Claude not added to commit history / co-authorship (repo AI_POLICY + user rule).",
+    "No in-game or art gate marked passed without being run."
+  ]
+}

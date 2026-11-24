@@ -1,5 +1,31 @@
 # 12
 
+# 12.4.3
+
+### Fixed:
+> - Enemy base mortars no longer drop on your exact position without a spotter (#TBD)
+>   - PATCOM reaction-to-kill artillery now scales accuracy with the enemy side's actual knowledge of the killer (its spotting network); an unseen target gets no fire, a vaguely-known one gets scattered harassing fire, and only a well-spotted target gets an accurate drop
+> - Enemy AA no longer holds a lock on your aircraft across the whole map (#TBD)
+>   - A SAM detection is now shared with the rest of the side for ~30s instead of 5 minutes, so distant AA can't track you without their own line of sight
+>   - Only radar-equipped enemy vehicles now receive datalinked (remote) targets, so AA with no radar and no line of sight can no longer slew onto you from across the AO. Player-side datalink is unchanged
+> - Flying low and using terrain now protects your aircraft (#TBD)
+>   - SAM lock-on speed scales with your altitude: nap-of-earth flight (below ~30 m) effectively can't be locked, and lock builds gradually up to full speed around 150 m, rewarding tactical low flight and keeping helicopters viable
+>   - Breaking line of sight behind terrain now drops an in-progress SAM lock quickly instead of merely pausing it, so ducking behind a ridge is a real escape
+>   - Missiles fired by enemy jets lose lock on you while you hug the deck (below 50 m AGL, via `A3A_airJetLockBreakAlt`), modelling look-down/ground-clutter defeat
+> - Deploying flares/chaff now reliably defeats incoming missiles (#TBD)
+>   - When a friendly aircraft ejects a countermeasure — you pressing the flare key, or an AI pilot popping flares when locked up — a tunable success roll (default 90%, via `A3A_airFlareDecoyChance`) actively steers the inbound missile into the flares so it misses, instead of depending on Arma's fragile IR-decoy geometry that often let missiles fly straight through a flare burst
+>   - Only fires on an actual countermeasure deployment (not passively), and works with modded aircraft whose countermeasure launcher/ammo use non-standard class names, so it's not limited to vanilla airframes
+> - Friendly aircraft survive a hit instead of being instantly destroyed (#TBD)
+>   - Player-side air absorbs a portion of incoming damage (default 40%, via `A3A_airDamageAbsorb`) so a single missile/burst no longer vaporises the airframe — a tactically-flown aircraft can limp home
+> - Friendly AI air crews are more effective and survivable (#TBD)
+>   - Player-side AI pilots get a flight-skill boost and fixed-wing a sensible cruise height, so friendly air is no longer shot down almost immediately
+
+### AI:
+> - Enemy patrol/garrison groups now attack the nearest known threat instead of a random one (#TBD)
+> - DCO-style "overrun" morale (#TBD)
+>   - Groups badly outnumbered in a firefight rout or surrender sooner, while groups that still hold the numbers stand and fight back. Toggle via `A3A_tacticalAI_overrun`
+>   - First stage of a native tactical-AI pass; further stages (cover use, retreat/regroup, combat FSM for garrisons) are planned — see `docs/TACTICAL_AI.md`
+
 # 12.4.2
 
 ### Fixed:

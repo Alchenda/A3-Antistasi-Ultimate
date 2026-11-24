@@ -51,14 +51,40 @@ if(_group getVariable ["A3A_canCallSupportAt", -1] < time) then {
 };
 
 // Call for Local battery support.
+// Mortars/artillery must rely on the enemy side's actual awareness of the killer (its "spotting
+// network") instead of magically knowing the player's exact position. (side _group) knowsAbout
+// _killer is the engine's side-wide knowledge value (0..4), fed by real line of sight/contact and
+// decaying over time. A battery kilometres away with no spotter therefore cannot drop on top of
+// you; a vague contact lands harassing fire in the wrong place; only a well-spotted target gets an
+// accurate drop. See docs/ARCHITECTURE.md (system 1).
 if (PATCOM_ARTILLERY_MANAGER) then {
-    [getPos _killer, (random 150), "HE", (round (1 + tierWar / 2)), _group] call A3A_fnc_artilleryFireMission;
+    private _knowledge = (side _group) knowsAbout _killer;
+    if (_knowledge > 0.2) then {                            // effectively blind to the killer: no fire mission
+        // Aim-point error grows as knowledge drops: ~15 m when well spotted (>=3.5), up to ~350 m on a vague contact.
+        private _spread = linearConversion [0.2, 3.5, _knowledge, 350, 15, true];
+        private _targetPos = _killer getPos [_spread * (random 1), random 360];
+        [_targetPos, (random 150) max _spread, "HE", (round (1 + tierWar / 2)), _group] call A3A_fnc_artilleryFireMission;
+    };
 };
 
 if (!fleeing leader _group and random 1 < 0.5) then
 {
     private _courage = leader _group skill "courage";
-    _group allowFleeing (2 - _courage - count _activeGroupMembers / count units _group);
+    private _flee = 2 - _courage - (count _activeGroupMembers / count units _group);
+    // DCO-style "overrun" morale: also weigh the local force balance. A group badly outnumbered by
+    // nearby enemies routs sooner; one that still holds the numbers stands and fights back. Conservative
+    // nudge on the existing roll, clamped below. Toggle: A3A_tacticalAI_overrun. See docs/TACTICAL_AI.md.
+    if (A3A_tacticalAI_overrun) then {
+        private _anchor = leader _group;
+        if (alive _anchor) then {
+            private _enemySide = side _killer;
+            private _nearEnemies = count ((_anchor nearEntities ["Man", 150]) select {alive _x && {side _x == _enemySide}});
+            private _ratio = _nearEnemies / (1 max count _activeGroupMembers);
+            // even numbers: no change; heavily outnumbered: rout sooner (up to +0.6); we dominate: hold (down to -0.3)
+            _flee = _flee + (((_ratio - 1) * 0.3) max (-0.3) min 0.6);
+        };
+    };
+    _group allowFleeing (_flee max 0 min 1);
 };
 
 if (_group getVariable ["A3A_reactingToKill", false]) exitWith {};      // don't spam this loop

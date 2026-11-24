@@ -25,6 +25,7 @@ class CfgFunctions
             class checkAndSpawnAttack {};
             class combatLanding {};
             class coverage {};
+            class decoyIncomingMissile {};
             class destroyBuilding {};
             class doFlank {};
             class enemyList {};

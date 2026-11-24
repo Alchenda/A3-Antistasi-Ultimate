@@ -214,7 +214,7 @@ class Mission
 	assetType="Free";
 	class Intel
 	{
-		briefingName="Antistasi Ultimate - Altis";
+		briefingName="Alchenda's Antistasis Fork";
 		resistanceWest=0;
 		startWind=0.1;
 		forecastWind=0.1;
