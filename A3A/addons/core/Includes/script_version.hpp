@@ -2,7 +2,7 @@
 #define A3A_SCRIPT_VERSION_HPP
 #define MAJOR 12
 #define MINOR 4
-#define PATCHLVL 3
+#define PATCHLVL 4
 #define BUILD 0
 
 #endif

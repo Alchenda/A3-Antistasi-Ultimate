@@ -1,5 +1,28 @@
 # 12
 
+# 12.4.4
+
+Themed around a full AI pass (performance, realistic behavior under fire, and coordinated squad
+tactics). Implementation of the audit in `docs/AI_AUDIT.md`; full detail in
+`docs/RELEASE_SUMMARY_12.4.4.md`. All new behavior is a toggle in `fn_initVarUltimate.sqf`
+(`A3U_` namespace), defaults on with conservative values. Not yet validated in-game.
+
+### Performance:
+> - Reduced late-game server/host load from high AI counts (#TBD)
+>   - The spawn/despawn loop (`fn_distance`) now builds a single per-sweep unit index instead of walking every unit on the map up to six times per marker state-change (toggle `A3U_perf_markerIndex`)
+>   - Garrisons with no hostile within ~300 m now idle their pathfinding/patrol AI — they still aim and fire if approached — and wake on contact; the biggest win when players spread across the map (toggle `A3U_dormancy_enabled`)
+>   - Optional aggregate soft cap on active AI (`A3U_maxActiveAISoft`, default off)
+>   - Removed a redundant per-tick all-units scan from the PATCOM enemy-detection tick, added a yield + cache to the combat-AI loop, and replaced several map-wide unit scans with native spatial queries
+
+### AI:
+> - Enemy AI now reacts to being under fire (#TBD)
+>   - Each group carries a "confidence" value, decayed by incoming fire: accuracy degrades, units break for cover, pop concealment smoke, and become less willing to flank; confidence recovers over time and special forces hold their nerve longer. Master toggle `A3U_tacticalAI_suppression`
+> - Coordinated squad tactics (#TBD)
+>   - Bounding overwatch (a base-of-fire element suppresses while the maneuver element flanks), wider special-forces flanking, suppressed groups taking cover inside nearby buildings, fortified units covering distinct approach arcs, and organized fighting withdrawal — badly-broken groups fall back to friendly ground keeping their weapons and reform, instead of only turtling or routing off-map (`A3U_tacticalAI_*`)
+> - Ground detection realism (#TBD)
+>   - Firing a suppressed weapon shrinks the range at which it blows your cover; a flashlight/IR laser at night makes you easier to spot; standing in smoke degrades enemy tracking; darkness and fog reduce long-range spotting (close range is unaffected). Master toggle `A3U_groundDetection_enabled`
+
+
 # 12.4.3
 
 ### Changes:
