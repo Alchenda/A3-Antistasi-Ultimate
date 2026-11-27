@@ -46,8 +46,8 @@ A3U_overrunFleeMax      = 0.6;   // Most a group will rout sooner when outnumber
 Info("Initialising Ultimate: air decoy variables");
 
 A3U_decoyTrackTime      = 6;     // Seconds the decoy keeps re-pinning inbound missiles after a trigger.
-A3U_decoyScanRadius     = 2500;  // nearestObjects radius (m) for detecting inbound missiles.
-A3U_decoyTickInterval   = 0.1;   // Re-pin cadence (s) while tracking.
+A3U_decoyScanRadius     = 1500;  // nearestObjects radius (m) for detecting inbound missiles. // perf: reduced per AI_AUDIT P5
+A3U_decoyTickInterval   = 0.25;  // Re-pin cadence (s) while tracking. // perf: reduced per AI_AUDIT P5
 
 ////////////////////////////////////////
 //  FRIENDLY AIR DEFENCE HANDLERS     ///
@@ -119,3 +119,57 @@ A3U_nightAir_decoyMaxActive     = 12;    // Per-machine cap on concurrent decoys
 // Spawn-reveal gate (fn_NATOinit): non-radar AA/MANPAD get a weaker air reveal at spawn at night.
 A3U_nightAir_spawnReveal      = 0.3;   // Reveal amount for non-radar AA/MANPAD at night (stock = 1.5).
 A3U_nightAir_revealAltSkip    = 150;   // AGL (m) above which night spawn-reveal is skipped (non-radar only).
+
+////////////////////////////////////////
+//  TACTICAL AI - SUPPRESSION &       ///
+//  CONFIDENCE                        ///
+//  (fn_reactSuppression,             ///
+//   fn_groupConfidence)              ///
+////////////////////////////////////////
+// When a round passes near a unit the group's confidence drops, forcing cover-seeking and accuracy penalties.
+// Confidence recovers slowly over time. These knobs tune the speed of decay/recovery and reaction choices.
+Info("Initialising Ultimate: suppression and confidence variables");
+
+A3U_tacticalAI_suppression   = true;  // Master toggle for the whole suppression/confidence system.
+A3U_supp_confDecayPerHit     = 0.08;  // Confidence subtracted per suppression hit on the group (0..1 scale).
+A3U_supp_confRecoverRate     = 0.03;  // Confidence recovered per second while not under fire.
+A3U_supp_coverChance         = 0.5;   // Chance (0..1) a suppressed unit attempts to find cover each reaction.
+A3U_supp_smokeChance         = 0.25;  // Chance (0..1) a suppressed unit deploys smoke instead of moving.
+A3U_supp_smokeCooldown       = 30;    // Seconds before the same unit may throw smoke again.
+A3U_supp_accuracyPenalty     = 0.4;   // Skill multiplier applied while suppressed (1 = no penalty, 0 = useless).
+A3U_supp_accuracyRestore     = 6;     // Seconds until accuracy penalty expires after last suppression hit.
+A3U_supp_flankThreshold      = 0.5;   // Group confidence below this triggers a flanking-aware route recalc.
+A3U_supp_throttle            = 1;     // Min seconds between consecutive reactSuppression calls per unit (rate-limit).
+A3U_supp_sfResist            = 0.5;   // Special-forces resistance multiplier: SF units take this fraction of normal confidence decay.
+
+////////////////////////////////////////
+//  GROUND DETECTION REALISM          ///
+//  (fn_groundDetection)              ///
+////////////////////////////////////////
+// Periodic loop that tweaks enemy ground-unit detection parameters based on suppressor use, flashlights,
+// smoke coverage, and time of day / weather. Runs on the server/HC.
+Info("Initialising Ultimate: ground detection realism variables");
+
+A3U_groundDetection_enabled  = true;  // Master toggle for the ground detection realism loop.
+A3U_groundDetection_interval = 10;    // Loop sleep (s) between full-map scans; higher = cheaper.
+A3U_groundDet_scanRadius     = 500;   // Radius (m) around each unit examined each tick.
+A3U_suppressorRevealMul      = 0.4;   // knowsAbout multiplier applied when target fires a suppressed weapon (< 1 = harder to spot).
+A3U_suppressorBreakDist      = 50;    // Range (m) inside which a suppressor gives no concealment bonus (too close).
+A3U_flashlightRevealBoost    = 1.5;   // knowsAbout multiplier applied when target uses a flashlight at night (> 1 = easier to spot).
+A3U_smokeConcealRadius       = 25;    // Radius (m) of a smoke grenade's concealment zone.
+A3U_smokeConcealStrength     = 0.6;   // knowsAbout ceiling (0..1) for units inside a smoke cloud.
+A3U_groundDet_nightCeilDist  = 250;   // Distance (m) beyond which night knowledge ceiling kicks in for ground contacts.
+
+////////////////////////////////////////
+//  PERFORMANCE - MARKER INDEX /      ///
+//  DORMANCY / SOFT CAP               ///
+//  (various)                         ///
+////////////////////////////////////////
+// Low-level performance knobs. Dormancy sleeps idle AI groups to reduce CPU load. The soft cap throttles
+// new activations when the aggregate active-AI count is high. Marker index caches nearestFriendlyMarker.
+Info("Initialising Ultimate: performance marker index / dormancy / soft cap variables");
+
+A3U_perf_markerIndex         = true;  // Enable the cached nearestFriendlyMarker index (reduces repeated radius searches).
+A3U_dormancy_enabled         = true;  // Enable dormancy: groups far from players are put to sleep until approached.
+A3U_dormancy_wakeRadius      = 300;   // Radius (m) a player must approach a dormant group to wake it up.
+A3U_maxActiveAISoft          = 0;     // Aggregate soft cap on active AI groups; 0 = disabled. When > 0 excess groups stay dormant.

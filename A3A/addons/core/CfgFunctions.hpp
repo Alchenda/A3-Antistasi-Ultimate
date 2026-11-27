@@ -60,6 +60,9 @@ class CfgFunctions
             class nearEnemy {};
             class nightAirDecoy {};
             class nightAirStealth {};
+            class reactSuppression {};
+            class groupConfidence {};
+            class groundDetection {};
             class orbitalLanding {};
             class orbitalLandingSinglePod {};
             class paradrop {};

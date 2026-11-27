@@ -90,6 +90,18 @@ _unit addEventHandler ["HandleDamage", A3A_fnc_handleDamageAAF];
 _unit addEventHandler ["Killed", A3A_fnc_enemyUnitKilledEH];
 _unit addEventHandler ["Deleted", A3A_fnc_enemyUnitDeletedEH];
 
+// Suppression: FiredNear EH feeds reactSuppression for every enemy combat man
+if (_unit isKindOf "Man" && {missionNamespace getVariable ["A3U_tacticalAI_suppression", true]}) then {
+    _unit addEventHandler ["FiredNear", {
+        params ["_unit","_firer","_distance","_weapon","_muzzle","_mode","_ammo","_gunner"];
+        if (isNull _firer || {_firer isEqualTo _unit}) exitWith {};
+        if ((side group _firer) isEqualTo (side group _unit)) exitWith {};
+        if ((time - (_unit getVariable ["A3A_lastSupp", -99])) < (missionNamespace getVariable ["A3U_supp_throttle", 1])) exitWith {};
+        _unit setVariable ["A3A_lastSupp", time];
+        [_unit, _firer, _distance] call A3A_fnc_reactSuppression;
+    }];
+};
+
 
 //Calculates the skill of the given unit
 private _skill = (0.1 * A3A_enemySkillMul) + (0.07 * (1 max A3A_activePlayerCount^0.5)) + (0.01 * tierWar);
@@ -282,13 +294,27 @@ if (_unit == gunner objectParent _unit or {(secondaryWeapon _unit) in allAA}) th
     private _nightReveal = _nightGate && {!_hasRadar};
     private _revealAmount = if (_nightReveal) then { missionNamespace getVariable ["A3U_nightAir_spawnReveal", 0.3] } else { 1.5 };
     private _altSkip = missionNamespace getVariable ["A3U_nightAir_revealAltSkip", 150];
-    {
-        if (!isNull driver _x) then {
-            // Skip a crisp reveal entirely for high-flying aircraft at night (no radar).
+
+    // P4: scan nearEntities ONCE per group — first qualifying unit does the work and
+    // caches the results on the group object; subsequent units in the same group skip
+    // the expensive scan and re-reveal from the cached list instead.
+    private _grp = group _unit;
+    private _airCache = _grp getVariable "A3A_airRevealDone";
+    if (isNil "_airCache") then {
+        // First qualifying unit in this group: run the scan and cache results
+        private _airList = (_unit nearEntities ["Air", distanceSPWN*1]) select {!isNull driver _x};
+        _grp setVariable ["A3A_airRevealDone", _airList];
+        {
             if (_nightReveal && {((getPosATL _x) select 2) > _altSkip}) then { continue };
             _unit reveal [_x, _revealAmount];
-        };
-    } forEach (_unit nearEntities ["Air", distanceSPWN*1]);
+        } forEach _airList;
+    } else {
+        // Subsequent units: re-reveal from the cached list (no second nearEntities call)
+        {
+            if (_nightReveal && {((getPosATL _x) select 2) > _altSkip}) then { continue };
+            _unit reveal [_x, _revealAmount];
+        } forEach _airCache;
+    };
 };
 
 [CBA_EVENT_SERVER_INIT_AI_UNIT, [_unit, _side, _marker, _unit getVariable "spawner"]] call FUNCMAIN(triggerServerEvent);

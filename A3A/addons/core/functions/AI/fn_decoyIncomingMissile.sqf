@@ -37,10 +37,11 @@ FIX_LINE_NUMBERS()
 params ["_veh"];
 if (isNull _veh) exitWith {};
 
-// Tunables live in fn_initVarUltimate.sqf (A3U_decoy*).
-private _endTime = time + (missionNamespace getVariable ["A3U_decoyTrackTime", 6]);   // keep catching late/second launches
-private _scanRadius = missionNamespace getVariable ["A3U_decoyScanRadius", 2500];
-private _tick = missionNamespace getVariable ["A3U_decoyTickInterval", 0.1];
+// Tunables live in fn_initVarUltimate.sqf (A3U_decoy*). Read once here — constant for the lifetime of this activation.
+private _trackTime  = missionNamespace getVariable ["A3U_decoyTrackTime",    6];
+private _endTime    = time + _trackTime;                                             // keep catching late/second launches
+private _scanRadius = missionNamespace getVariable ["A3U_decoyScanRadius",   1500];
+private _tick       = missionNamespace getVariable ["A3U_decoyTickInterval", 0.25];
 
 while {alive _veh && {time < _endTime}} do {
     private _missiles = nearestObjects [_veh, ["MissileBase"], _scanRadius];

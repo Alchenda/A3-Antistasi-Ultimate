@@ -22,12 +22,4 @@ _enemySides = if (gameMode isEqualTo 2) then {
 
 _knownEnemies append (_group targets [true, PATCOM_VISUAL_RANGE, _enemySides, PATCOM_TARGET_TIME]);
 
-{
-    if ((side _x) in _enemySides) then {
-        if ((_group knowsAbout _x) > 2) then {
-            _knownEnemies pushBackUnique (group _x);
-        };
-    };
-} forEach (allUnits inAreaArray [getPosATL (leader _group), PATCOM_VISUAL_RANGE, PATCOM_VISUAL_RANGE]);
-
 _knownEnemies

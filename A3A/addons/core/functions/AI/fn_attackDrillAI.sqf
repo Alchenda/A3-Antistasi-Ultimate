@@ -101,6 +101,7 @@ while {true} do
 		_groupX setVariable ["objectivesX",_objectivesX];
 		if (_objectivesX isNotEqualTo []) then
 			{
+			sleep 1;	// P3: yield so combat path does not busy-loop (calm/no-enemy path keeps its own sleep 30)
 			private _air = objNull;
 			private _tank = objNull;
 			{
@@ -109,7 +110,15 @@ while {true} do
 				if (_eny isKindOf "Air" and canFire _eny and count (weapons _eny) > 1) exitWith { _air = _eny };
 			} forEach _objectivesX;
 			_LeaderX = leader _groupX;
-			_allNearFriends = units side _groupX inAreaArray [getPosATL _LeaderX, distanceSPWN/2, distanceSPWN/2];
+			// P3: cache cross-group friendly list with a short TTL; recompute only when stale.
+			// Share radius shrunk from distanceSPWN/2 to distanceSPWN/4. Reveal semantics preserved below.
+			_allNearFriends = _groupX getVariable ["A3A_nearFriendsCache", []];
+			if (time > (_groupX getVariable ["A3A_nearFriendsCacheTime", -1])) then
+				{
+				_allNearFriends = units side _groupX inAreaArray [getPosATL _LeaderX, distanceSPWN/4, distanceSPWN/4];
+				_groupX setVariable ["A3A_nearFriendsCache", _allNearFriends];
+				_groupX setVariable ["A3A_nearFriendsCacheTime", time + 7];
+				};
 			{
 			_unit = _x;
 			{
@@ -273,7 +282,20 @@ while {true} do
 									}
 								else
 									{
-									[_flankers,_nearX] spawn A3A_fnc_doFlank;
+									// S5: flank gate - hold the flank when the group is too suppressed to press it.
+									private _doFlankS5 = true;
+									if (missionNamespace getVariable ["A3U_tacticalAI_suppression", true]) then
+										{
+										private _conf = [_groupX] call A3A_fnc_groupConfidence;
+										private _flankThr = missionNamespace getVariable ["A3U_supp_flankThreshold", 0.5];
+										private _pfx = (leader _groupX) getVariable ["unitPrefix", ""];
+										if (_pfx in ["SF", "elite"]) then {_flankThr = _flankThr * 0.5};	// T2: press the attack even while somewhat suppressed
+										if (_conf < _flankThr) then {_doFlankS5 = false};	// too suppressed this tick; hold / let base-of-fire + hide logic handle it
+										};
+									if (_doFlankS5) then
+										{
+										[_flankers,_nearX] spawn A3A_fnc_doFlank;
+										};
 									};
 								};
 							};

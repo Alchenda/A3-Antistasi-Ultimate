@@ -1,14 +1,19 @@
 private _unit = _this select 0;
+// _forced: suppression caller (A3A_fnc_reactSuppression) sets true so the finder
+// stays live in a firefight. Also honours a unit flag set by the suppression system.
+private _forced = (if (count _this > 2) then {_this select 2} else {false}) || {_unit getVariable ["A3A_suppressed", false]};
 
 if (isPlayer _unit) exitWith {};
 if (!isNull objectParent _unit) exitWith {};
-if (behaviour _unit isEqualTo "COMBAT" or {behaviour _unit isEqualTo "STEALTH"}) exitWith {};
+if (!_forced && {behaviour _unit isEqualTo "COMBAT" or {behaviour _unit isEqualTo "STEALTH"}}) exitWith {};
 if !([_unit] call A3A_fnc_canFight) exitWith {};
 
-private _enemy = if (count _this > 1) then {_this select 1} else {_unit findNearestEnemy _unit};
+private _enemy = if (count _this > 1 && {!isNil {_this select 1}} && {!isNull (_this select 1)}) then {_this select 1} else {_unit findNearestEnemy _unit};
 
 if (isNull _enemy) exitWith {};
-if (_unit distance _enemy < 300) exitWith {};
+// Original long-range callers keep the 300 m floor; suppression lowers it so cover
+// is sought in an active firefight (but not literally on top of the enemy).
+if (_unit distance _enemy < (if (_forced) then {15} else {300})) exitWith {};
 if (random 100 < 35) then {[_unit,_unit,_enemy] call A3A_fnc_chargeWithSmoke};
 _coverX = [_unit,_enemy] call A3A_fnc_coverage;
 

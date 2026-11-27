@@ -35,6 +35,51 @@ Example: [] spawn A3A_fnc_distance;
 /*                                 procedures                                 */
 /* -------------------------------------------------------------------------- */
 
+// (P8) ENGAGEMENT DORMANCY helper.
+// Called from an ENABLED marker that is staying ENABLED this pass. Expects, in the
+// caller's scope: _marker, _position, _unitsByMarker, _markerIndexOn, _dormancyOn,
+// _dormancyRadius, and the already-computed hostile entity arrays passed via _this.
+// _this = [<array of hostile-entity arrays>]
+// If no hostile entity sits within _dormancyRadius of the marker, foot units are put
+// to sleep with disableAI "PATH" (they stop patrolling/pathfinding but still aim+fire).
+// If a hostile is close, previously-dormant units are woken back up.
+// Only "PATH" is touched; TARGET/AUTOTARGET/FSM are left intact so defenders fight.
+private _applyDormancy = {
+    params ["_hostileArrays"];
+
+    if (!_dormancyOn) exitWith {};
+    // need the index to know the marker's foot units cheaply; bail if it is off
+    if (!_markerIndexOn) exitWith {};
+
+    private _units = _unitsByMarker getOrDefault [_marker, []];
+    if (_units isEqualTo []) exitWith {};
+
+    // native, cheap: is any pre-filtered hostile entity within the wake radius?
+    private _hostileClose = false;
+    {
+        if (_x inAreaArray [_position, _dormancyRadius, _dormancyRadius] isNotEqualTo []) exitWith { _hostileClose = true; };
+    } forEach _hostileArrays;
+
+    if (_hostileClose) then {
+        // wake anyone we previously put to sleep. disableAI/enableAI must run where the
+        // unit is LOCAL (HC offload safety); skip non-local units this sweep.
+        {
+            if (local _x && { _x getVariable ["A3A_dormant", false] }) then {
+                _x enableAI "PATH";
+                _x setVariable ["A3A_dormant", false];
+            };
+        } forEach _units;
+    } else {
+        // nobody hostile nearby: sleep foot units' pathfinding (keep them shooting)
+        {
+            if (local _x && { isNull objectParent _x } && { !(_x getVariable ["A3A_dormant", false]) }) then {
+                _x disableAI "PATH";
+                _x setVariable ["A3A_dormant", true];
+            };
+        } forEach _units;
+    };
+};
+
 private _processOccupantMarker = {
 
     switch (spawner getVariable _marker)
@@ -48,17 +93,28 @@ private _processOccupantMarker = {
             // or this marker is forced spawn than exit (marker still ENABLED)
             if (_teamplayer inAreaArray [_position, distanceSPWN, distanceSPWN] isNotEqualTo []
                 || { _invaders inAreaArray [_position, distanceSPWN2, distanceSPWN2] isNotEqualTo []
-                || { _marker in forcedSpawn } }) exitWith {};
+                || { _marker in forcedSpawn } }) exitWith {
+                    // (P8) marker stays ENABLED: run engagement dormancy. Hostiles to an
+                    // Occupant garrison are rebels (teamPlayer) and invaders.
+                    [[_teamplayer, _invaders]] call _applyDormancy;
+                };
 
             // DISABLE this marker
             spawner setVariable [_marker, DISABLED, true];
 
             // disable simulation for all marker units
-            {
-                if (_x getVariable ["markerX", ""] == _marker
-                    && { isNull objectParent _x })
-                then { _x enableSimulationGlobal false; };
-            } forEach allUnits;
+            // (P1) prefer the per-sweep unit index; fall back to the allUnits walk when disabled
+            if (_markerIndexOn) then {
+                {
+                    if (isNull objectParent _x) then { _x enableSimulationGlobal false; };
+                } forEach (_unitsByMarker getOrDefault [_marker, []]);
+            } else {
+                {
+                    if (_x getVariable ["markerX", ""] == _marker
+                        && { isNull objectParent _x })
+                    then { _x enableSimulationGlobal false; };
+                } forEach allUnits;
+            };
         };
 
         case DISABLED:
@@ -75,11 +131,18 @@ private _processOccupantMarker = {
                 spawner setVariable [_marker, ENABLED, true];
 
                 // enable simulation for all marker units
-                {
-                    if (_x getVariable ["markerX", ""] == _marker
-                        && { isNull objectParent _x })
-                    then { _x enableSimulationGlobal true; };
-                } forEach allUnits;
+                // (P1) prefer the per-sweep unit index; fall back to the allUnits walk when disabled
+                if (_markerIndexOn) then {
+                    {
+                        if (isNull objectParent _x) then { _x enableSimulationGlobal true; };
+                    } forEach (_unitsByMarker getOrDefault [_marker, []]);
+                } else {
+                    {
+                        if (_x getVariable ["markerX", ""] == _marker
+                            && { isNull objectParent _x })
+                        then { _x enableSimulationGlobal true; };
+                    } forEach allUnits;
+                };
             }
             else
             {
@@ -103,6 +166,15 @@ private _processOccupantMarker = {
                 && { _invaders inAreaArray [_position, distanceSPWN2, distanceSPWN2] isEqualTo []
                 && { !(_marker in forcedSpawn) } }) exitWith {};
 
+            // (P7) SOFT AGGREGATE CAP: when over the active-AI budget, defer brand-new
+            // garrison re-spawns. Only skip markers with NO hostile within distanceSPWN
+            // (the tight radius) and not forced; a hostile actually at the gate still
+            // spawns. This keeps count down without starving active fights.
+            if (_softCapOver
+                && { !(_marker in forcedSpawn) }
+                && { _teamplayer inAreaArray [_position, distanceSPWN, distanceSPWN] isEqualTo [] }
+                && { _invaders inAreaArray [_position, distanceSPWN, distanceSPWN] isEqualTo [] }) exitWith {};
+
             // ENABLE this marker
             spawner setVariable [_marker, ENABLED, true];
 
@@ -119,7 +191,7 @@ private _processOccupantMarker = {
                     [[_marker], "A3A_fnc_createAIcontrols"] call A3A_fnc_scheduler;
                 };
 
-                // Prevent other routines taking spawn places 
+                // Prevent other routines taking spawn places
                 [_marker, 1] call A3A_fnc_addTimeForIdle;
 
                 case (_marker in airportsX):
@@ -139,7 +211,7 @@ private _processOccupantMarker = {
                     [[_marker], "A3A_fnc_createAIOutposts"] call A3A_fnc_scheduler;
                 };
 
-                case(_marker in milbases): 
+                case(_marker in milbases):
                 {
                     [[_marker],"A3A_fnc_createAIMilbase"] call A3A_fnc_scheduler;
                 };
@@ -167,16 +239,27 @@ private _processFIAMarker = {
             if (_occupants inAreaArray [_position, distanceSPWN, distanceSPWN] isNotEqualTo []
                 || { _invaders inAreaArray [_position, distanceSPWN, distanceSPWN] isNotEqualTo []
                 || { _players inAreaArray [_position, distanceSPWN2, distanceSPWN2] isNotEqualTo []
-                || { _marker in forcedSpawn } }}) exitWith {};
+                || { _marker in forcedSpawn } }}) exitWith {
+                    // (P8) marker stays ENABLED: run engagement dormancy. Hostiles to an
+                    // FIA (rebel) garrison are occupants, invaders and enemy players.
+                    [[_occupants, _invaders, _players]] call _applyDormancy;
+                };
 
             // DISABLE marker
             spawner setVariable [_marker, DISABLED, true];
 
             // disable simulation for all marker units
-            {
-                if (_x getVariable ["markerX", ""] == _marker
-                    && { isNull objectParent _x }) then { _x enableSimulationGlobal false; };
-            } forEach allUnits;
+            // (P1) prefer the per-sweep unit index; fall back to the allUnits walk when disabled
+            if (_markerIndexOn) then {
+                {
+                    if (isNull objectParent _x) then { _x enableSimulationGlobal false; };
+                } forEach (_unitsByMarker getOrDefault [_marker, []]);
+            } else {
+                {
+                    if (_x getVariable ["markerX", ""] == _marker
+                        && { isNull objectParent _x }) then { _x enableSimulationGlobal false; };
+                } forEach allUnits;
+            };
         };
 
         case DISABLED:
@@ -195,10 +278,17 @@ private _processFIAMarker = {
                 spawner setVariable [_marker, ENABLED, true];
 
                 // enable simulation for all marker units
-                {
-                    if (_x getVariable ["markerX", ""] == _marker && {
-                        isNull objectParent _x }) then { _x enableSimulationGlobal true; };
-                } forEach allUnits;
+                // (P1) prefer the per-sweep unit index; fall back to the allUnits walk when disabled
+                if (_markerIndexOn) then {
+                    {
+                        if (isNull objectParent _x) then { _x enableSimulationGlobal true; };
+                    } forEach (_unitsByMarker getOrDefault [_marker, []]);
+                } else {
+                    {
+                        if (_x getVariable ["markerX", ""] == _marker && {
+                            isNull objectParent _x }) then { _x enableSimulationGlobal true; };
+                    } forEach allUnits;
+                };
             }
             else
             {
@@ -226,6 +316,15 @@ private _processFIAMarker = {
                 && { _invaders inAreaArray [_position, distanceSPWN, distanceSPWN] isEqualTo []
                 && { _players inAreaArray [_position, distanceSPWN2, distanceSPWN2] isEqualTo []
                 && { !(_marker in forcedSpawn) } }}) exitWith {};
+
+            // (P7) SOFT AGGREGATE CAP: when over the active-AI budget, defer brand-new
+            // garrison re-spawns. Only skip markers with NO hostile within distanceSPWN
+            // (the tight radius) and not forced; a hostile actually at the gate still spawns.
+            if (_softCapOver
+                && { !(_marker in forcedSpawn) }
+                && { _occupants inAreaArray [_position, distanceSPWN, distanceSPWN] isEqualTo [] }
+                && { _invaders inAreaArray [_position, distanceSPWN, distanceSPWN] isEqualTo [] }
+                && { _players inAreaArray [_position, distanceSPWN, distanceSPWN] isEqualTo [] }) exitWith {};
 
             // ENABLED this marker
             spawner setVariable [_marker, ENABLED, true];
@@ -268,16 +367,27 @@ private _processInvaderMarker = {
             // or marker is forced spawn then exit (marker still ENABLED)
             if (_teamplayer inAreaArray [_position, distanceSPWN, distanceSPWN] isNotEqualTo []
                 || { _occupants inAreaArray [_position, distanceSPWN2, distanceSPWN2] isNotEqualTo []
-                || { _marker in forcedSpawn } }) exitWith {};
+                || { _marker in forcedSpawn } }) exitWith {
+                    // (P8) marker stays ENABLED: run engagement dormancy. Hostiles to an
+                    // Invader garrison are rebels (teamPlayer) and occupants.
+                    [[_teamplayer, _occupants]] call _applyDormancy;
+                };
 
             // DISABLE this marker
             spawner setVariable [_marker, DISABLED, true];
 
             // disable simulation for all marker units
-            {
-                if (_x getVariable ["markerX", ""] == _marker
-                    && { isNull objectParent _x }) then { _x enableSimulationGlobal false; };
-            } forEach allUnits;
+            // (P1) prefer the per-sweep unit index; fall back to the allUnits walk when disabled
+            if (_markerIndexOn) then {
+                {
+                    if (isNull objectParent _x) then { _x enableSimulationGlobal false; };
+                } forEach (_unitsByMarker getOrDefault [_marker, []]);
+            } else {
+                {
+                    if (_x getVariable ["markerX", ""] == _marker
+                        && { isNull objectParent _x }) then { _x enableSimulationGlobal false; };
+                } forEach allUnits;
+            };
         };
 
         case DISABLED:
@@ -294,10 +404,17 @@ private _processInvaderMarker = {
                 spawner setVariable [_marker, ENABLED, true];
 
                 // enable simulation for all marker units
-                {
-                    if (_x getVariable ["markerX", ""] == _marker
-                        && { isNull objectParent _x }) then { _x enableSimulationGlobal true; };
-                } forEach allUnits;
+                // (P1) prefer the per-sweep unit index; fall back to the allUnits walk when disabled
+                if (_markerIndexOn) then {
+                    {
+                        if (isNull objectParent _x) then { _x enableSimulationGlobal true; };
+                    } forEach (_unitsByMarker getOrDefault [_marker, []]);
+                } else {
+                    {
+                        if (_x getVariable ["markerX", ""] == _marker
+                            && { isNull objectParent _x }) then { _x enableSimulationGlobal true; };
+                    } forEach allUnits;
+                };
             }
             else
             {
@@ -321,6 +438,14 @@ private _processInvaderMarker = {
                 && { _occupants inAreaArray [_position, distanceSPWN2, distanceSPWN2] isEqualTo []
                 && { !(_marker in forcedSpawn) } }) exitWith {};
 
+            // (P7) SOFT AGGREGATE CAP: when over the active-AI budget, defer brand-new
+            // garrison re-spawns. Only skip markers with NO hostile within distanceSPWN
+            // (the tight radius) and not forced; a hostile actually at the gate still spawns.
+            if (_softCapOver
+                && { !(_marker in forcedSpawn) }
+                && { _teamplayer inAreaArray [_position, distanceSPWN, distanceSPWN] isEqualTo [] }
+                && { _occupants inAreaArray [_position, distanceSPWN, distanceSPWN] isEqualTo [] }) exitWith {};
+
             // ENABLE this marker
             spawner setVariable [_marker, ENABLED, true];
 
@@ -337,7 +462,7 @@ private _processInvaderMarker = {
                     [[_marker], "A3A_fnc_createAIcontrols"] call A3A_fnc_scheduler;
                 };
 
-                // Prevent other routines taking spawn places 
+                // Prevent other routines taking spawn places
                 [_marker, 1] call A3A_fnc_addTimeForIdle;
 
                 case (_marker in airportsX):
@@ -357,7 +482,7 @@ private _processInvaderMarker = {
                     [[_marker], "A3A_fnc_createAIOutposts"] call A3A_fnc_scheduler;
                 };
 
-                case(_marker in milbases): 
+                case(_marker in milbases):
                 {
                     [[_marker],"A3A_fnc_createAIMilbase"] call A3A_fnc_scheduler;
                 };
@@ -429,12 +554,47 @@ private _invaders = [];
 private _players = [];
 private _playerVehicles = [];
 
+// Perf/behaviour toggles and shared per-sweep state (read fresh each sweep below so
+// live tunable changes take effect). Declared here so the processor closures, which
+// run in this same scope, can read them.
+private _markerIndexOn = true;
+private _unitsByMarker = createHashMap;
+private _dormancyOn = false;
+private _dormancyRadius = 300;
+private _softCapOver = false;
+
 private ["_markers", "_marker", "_position"];
 
 while { true }
 do
 {
     _counter = _counter + 1;
+
+    // (P1) MARKER UNIT INDEX: build ONE unit-by-marker index per full sweep instead of
+    // walking allUnits inside every marker's sim-toggle block. When the toggle is off we
+    // leave the index empty and the processors fall back to the original forEach allUnits.
+    _markerIndexOn = missionNamespace getVariable ["A3U_perf_markerIndex", true];
+    _unitsByMarker = createHashMap;
+    if (_markerIndexOn) then {
+        {
+            private _mk = _x getVariable ["markerX", ""];
+            if (_mk != "") then { (_unitsByMarker getOrDefault [_mk, [], true]) pushBack _x };
+        } forEach allUnits;
+    };
+
+    // (P8) ENGAGEMENT DORMANCY toggle + radius, read once per sweep.
+    _dormancyOn = missionNamespace getVariable ["A3U_dormancy_enabled", true];
+    _dormancyRadius = missionNamespace getVariable ["A3U_dormancy_wakeRadius", 300];
+
+    // (P7) SOFT AGGREGATE CAP: compute the local AI headcount once per sweep and flag
+    // whether we are over budget. 0 = disabled. Conservative: only defers brand-new
+    // re-spawns for markers with no hostile at the gate (see DESPAWN cases).
+    private _softCap = missionNamespace getVariable ["A3U_maxActiveAISoft", 0];
+    _softCapOver = false;
+    if (_softCap > 0) then {
+        private _activeAI = { local _x && { _x isKindOf "Man" } } count allUnits;
+        _softCapOver = _activeAI > _softCap;
+    };
 
     if (_counter > COUNT_CYCLES)
     then

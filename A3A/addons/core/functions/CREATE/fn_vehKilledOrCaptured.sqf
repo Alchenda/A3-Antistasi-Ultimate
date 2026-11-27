@@ -68,8 +68,8 @@ if (_side == civilian) then
 			[_thief, false] remoteExec ["setCaptive", _thief];
 		};
 		{
-			if ((side _x == Occupants) and (_x distance _pos < distanceSPWN2)) then {_x reveal _thief};
-		} forEach allUnits;
+			_x reveal _thief;
+		} forEach (_pos nearEntities [["Man"], distanceSPWN2] select {side _x == Occupants});
 	} forEach crew _veh;
 };
 

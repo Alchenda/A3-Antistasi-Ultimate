@@ -40,8 +40,6 @@ params [
     ["_excludeInVehicles", true]
 ];
 
-allUnits select {
-    side _x == _targetSide &&
-    {_x distance _centerPos <= _radius} &&
-	{!_excludeInVehicles || {isNull objectParent _x}}
+(units _targetSide inAreaArray [_centerPos, _radius, _radius]) select {
+	!_excludeInVehicles || {isNull objectParent _x}
 };
