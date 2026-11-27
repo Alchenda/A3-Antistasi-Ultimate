@@ -97,11 +97,15 @@
     holds, so contact flickers rather than being wiped.
   - **(b) knowledge ceiling** — caps how high `knowsAbout` may climb (tighter the farther away), so a
     dark fast mover can't be perfectly tracked from distance (also a `forgetTarget` when over ceiling).
-  - **(c) deception** — `createTarget` relays a *misleading* contact at a wrong position along a wrong
-    heading, so the side slews onto empty air. `createTarget`'s signature is engine-version sensitive
-    and could not be validated here, so the call is wrapped in `try/catch` with a one-shot warn: a bad
-    signature degrades to a no-op instead of erroring every tick. **Shipped enabled** per maintainer
-    decision; confirm/correct the signature in-game (gate 1) — it is already on.
+  - **(c) deception** — `A3A_fnc_nightAirDecoy` (remoteExec'd to the group owner) plants a hidden,
+    inert, disposable decoy of the aircraft's side at a wrong position along a wrong heading (same
+    altitude, so it reads as a false air contact) and `reveal`s it to the group, so the side slews onto
+    empty air. The decoy is frozen (`enableSimulationGlobal false`), `allowDamage false` (no kill
+    credit), AI-disabled, and self-deletes after `A3U_nightAir_decoyTTL`; a per-machine
+    `A3U_nightAir_decoyMaxActive` cap stops a firefight spawning a swarm. This replaces the original
+    `createTarget` relay, which is **unimplemented in the engine** (Arma 3 v0.50+) and raised a
+    compile-time parse error that killed the whole loop — `try/catch` can't catch a parse error.
+    **Shipped enabled**; validate the slew behaviour in-game.
   - **Radar exemption:** groups with a `radarType` 2/4 vehicle (same test as `fn_AIVEHinit.sqf:26`) are
     **fully exempt** — radar isn't blinded by darkness. Also gates the `fn_NATOinit.sqf` spawn reveal:
     at night a non-radar spotter gets a weak reveal (`A3U_nightAir_spawnReveal`, 0.3) and none at all

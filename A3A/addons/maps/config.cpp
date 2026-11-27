@@ -32,7 +32,7 @@ class CfgMissions
 		A3A_Mission(SefrouRamal, "Antistasi Ultimate - Sefrou-Ramal")
 		A3A_Mission(chernarus, "Antistasi Ultimate - Chernarus Autumn")
 		A3A_Mission(chernarus_summer, "Antistasi Ultimate - Chernarus Summer")
-		A3A_Mission(Chernarus_Winter, "Antistasi Ultimate - Chernarus Winter")
+		A3A_Mission(chernarus_winter, "Antistasi Ultimate - Chernarus Winter")
 		A3A_Mission(cup_chernarus_A3, "Antistasi Ultimate - Chernarus 2020")
 		A3A_Mission(Enoch, "Antistasi Ultimate - Livonia")
 		A3A_Mission(Esseker, "Antistasi Ultimate - Esseker")

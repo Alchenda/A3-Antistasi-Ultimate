@@ -383,6 +383,42 @@
                 <Chinesesimp>Antistasi Ultimate - 橙剂</Chinesesimp>
                 <Turkish>Antistasi Ultimate - Agent Orange</Turkish>
             </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_blurb_text">
+                <Original>The resistance rises in Chernarus.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_mapname_short_text">
+                <Original>Antistasi Ultimate - Chernarus Autumn</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_mapname_text">
+                <Original>Antistasi Ultimate - Chernarus Autumn</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_description_text">
+                <Original>Liberate the autumn forests and fields of Chernarus from occupation.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_summer_blurb_text">
+                <Original>The resistance rises in Chernarus.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_summer_mapname_short_text">
+                <Original>Antistasi Ultimate - Chernarus Summer</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_summer_mapname_text">
+                <Original>Antistasi Ultimate - Chernarus Summer</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_summer_description_text">
+                <Original>Liberate the summer forests and fields of Chernarus from occupation.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_winter_blurb_text">
+                <Original>The resistance rises in Chernarus.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_winter_mapname_short_text">
+                <Original>Antistasi Ultimate - Chernarus Winter</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_winter_mapname_text">
+                <Original>Antistasi Ultimate - Chernarus Winter</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_chernarus_winter_description_text">
+                <Original>Liberate the frozen forests and fields of Chernarus from occupation.</Original>
+            </Key>
             <Key ID="STR_antistasi_mission_info_chernarus2020_blurb_text">
                 <Original>Bardak is out there.</Original>
                 <French>Bardak est dehors.</French>

@@ -82,6 +82,9 @@ while {true} do {
     private _decOffMin = missionNamespace getVariable ["A3U_nightAir_deceptionOffsetMin", 150];
     private _decOffMax = missionNamespace getVariable ["A3U_nightAir_deceptionOffsetMax", 500];
     private _decHdgErr = missionNamespace getVariable ["A3U_nightAir_deceptionHeadingErr", 90];
+    private _decoyTTL = missionNamespace getVariable ["A3U_nightAir_decoyTTL", 4];
+    private _decoyReveal = missionNamespace getVariable ["A3U_nightAir_decoyReveal", 2.5];
+    private _decoyCap = missionNamespace getVariable ["A3U_nightAir_decoyMaxActive", 12];
 
     {
         private _ac = _x;
@@ -123,23 +126,13 @@ while {true} do {
                     [_leader, _ac] remoteExec ["forgetTarget", _leader];
                 };
 
-                // (c) deception: relay a false contact at a wrong position along a wrong heading.
+                // (c) deception: plant a hidden, disposable decoy at a wrong position along a wrong heading
+                // (same altitude, so it reads as a false air contact) and let the group slew onto empty air.
                 if (_deception && {random 1 < (_decChance * _dark * _rng)}) then {
                     private _off = _decOffMin + random (_decOffMax - _decOffMin);
                     private _d = (getDir _ac) + (_decHdgErr * ((random 2) - 1));
-                    private _falsePos = (getPosASL _ac) vectorAdd [_off * sin _d, _off * cos _d, 0];
-                    [[_leader, _ac, _falsePos], {
-                        params ["_l", "_acx", "_p"];
-                        // createTarget's signature is engine-version sensitive; keep a bad call a no-op.
-                        try {
-                            _l createTarget [typeOf _acx, _p, 0.5, 0.3];
-                        } catch {
-                            if (isNil "A3U_nightAir_ctWarned") then {
-                                A3U_nightAir_ctWarned = true;
-                                Error_1("nightAirStealth: createTarget failed, deception disabled for this session: %1", _exception);
-                            };
-                        };
-                    }] remoteExec ["call", _leader];
+                    private _falsePos = (getPosATL _ac) vectorAdd [_off * sin _d, _off * cos _d, 0];
+                    [_leader, _ac, _falsePos, _decoyTTL, _decoyReveal, _decoyCap] remoteExec ["A3A_fnc_nightAirDecoy", _leader];
                 };
             };
         } forEach _grps;

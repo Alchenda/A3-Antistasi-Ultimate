@@ -106,12 +106,16 @@ A3U_nightAir_forgetChance     = 0.35;  // Base chance/tick a knowing group brief
 A3U_nightAir_knowCeilNear     = 2.0;   // Max knowsAbout allowed at close range on the darkest night.
 A3U_nightAir_knowCeilFar      = 1.0;   // Max knowsAbout allowed at scan-radius distance on the darkest night.
 A3U_nightAir_knowCeilDist     = 400;   // Distance (m) where the ceiling transitions Near -> Far.
-// (c) Deception (false heading) - shipped ON, defensively wrapped (createTarget signature is version-sensitive).
+// (c) Deception (false heading) - plants a hidden, disposable decoy at the false position and reveals it, so
+//     the group slews onto empty air. Uses only validated commands (works on every map/engine build).
 A3U_nightAir_deceptionEnabled   = true;  // Inject misleading false contacts (wrong position/heading).
 A3U_nightAir_deceptionChance    = 0.15;  // Base chance/tick a knowing group gets a false contact (x dark x range).
 A3U_nightAir_deceptionOffsetMin = 150;   // Min lateral offset (m) of the false contact from the real aircraft.
 A3U_nightAir_deceptionOffsetMax = 500;   // Max lateral offset (m).
 A3U_nightAir_deceptionHeadingErr = 90;   // Max heading error (deg) applied so the relayed trajectory is wrong.
+A3U_nightAir_decoyTTL           = 4;     // How long (s) each decoy ghost persists before self-deleting.
+A3U_nightAir_decoyReveal        = 2.5;   // Reveal accuracy (0..4) handed to the deceived group for the decoy.
+A3U_nightAir_decoyMaxActive     = 12;    // Per-machine cap on concurrent decoys (stops firefights spawning a swarm).
 // Spawn-reveal gate (fn_NATOinit): non-radar AA/MANPAD get a weaker air reveal at spawn at night.
 A3U_nightAir_spawnReveal      = 0.3;   // Reveal amount for non-radar AA/MANPAD at night (stock = 1.5).
 A3U_nightAir_revealAltSkip    = 150;   // AGL (m) above which night spawn-reveal is skipped (non-radar only).
