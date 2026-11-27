@@ -63,6 +63,7 @@ class CfgFunctions
             class reactSuppression {};
             class groupConfidence {};
             class groundDetection {};
+            class fightingWithdrawal {};
             class orbitalLanding {};
             class orbitalLandingSinglePod {};
             class paradrop {};

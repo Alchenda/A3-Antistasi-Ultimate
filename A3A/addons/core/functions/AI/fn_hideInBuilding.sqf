@@ -43,6 +43,11 @@ _x doMove _pos;
 	_unit enableAI "CHECKVISIBLE";
 	_unit enableAI "COVER";
 	_unit enableAI "AUTOCOMBAT";
+	if (missionNamespace getVariable ["A3U_tacticalAI_sectorWatch", true]) then
+		{
+		private _bld = nearestBuilding _pos;
+		if (!isNull _bld) then {_unit doWatch ((position _bld) getPos [60, (position _bld) getDir _pos])};
+		};
 	if (time > _timeOut) exitWith {};
 	if !(alive _unit) exitWith {};
 	if !(_unit getVariable ["maneuvering",false]) exitWith {};

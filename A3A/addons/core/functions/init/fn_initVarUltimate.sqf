@@ -173,3 +173,30 @@ A3U_perf_markerIndex         = true;  // Enable the cached nearestFriendlyMarker
 A3U_dormancy_enabled         = true;  // Enable dormancy: groups far from players are put to sleep until approached.
 A3U_dormancy_wakeRadius      = 300;   // Radius (m) a player must approach a dormant group to wake it up.
 A3U_maxActiveAISoft          = 0;     // Aggregate soft cap on active AI groups; 0 = disabled. When > 0 excess groups stay dormant.
+
+////////////////////////////////////////
+//  TACTICAL AI - COORDINATED TACTICS ///
+//  (fn_doFlank, fn_attackDrillAI,     ///
+//   fn_hideInBuilding,                ///
+//   fn_fightingWithdrawal)            ///
+////////////////////////////////////////
+// Higher-order squad tactics built on the confidence system: bounding overwatch (base-of-fire
+// suppresses while the maneuver element moves), special-forces flanking, taking building cover
+// under fire, sector watch when fortified, and organized fighting withdrawal when badly broken.
+Info("Initialising Ultimate: coordinated tactics variables");
+
+A3U_tacticalAI_boundingOverwatch = true;  // T1: base-of-fire suppresses the enemy while flankers maneuver.
+A3U_bound_suppressRefresh    = 10;    // Seconds between re-issuing suppressive fire during a flank.
+A3U_bound_suppressDuration   = 12;    // suppressFor duration (s) per suppression burst.
+A3U_tacticalAI_sfTactics     = true;  // T2: SF/elite use a wider, more aggressive flank envelope.
+A3U_sf_flankAngle            = 60;    // Flank angle (deg off the enemy bearing) for SF/elite (normal = 45).
+A3U_tacticalAI_buildingCover = true;  // T4: a suppressed group near a building pulls riflemen into it.
+A3U_buildingCover_confThreshold = 0.45; // Group confidence below which building cover is sought.
+A3U_buildingCover_radius     = 45;    // Search radius (m) for a usable building near the leader.
+A3U_buildingCover_cooldown   = 60;    // Per-group cooldown (s) between building-cover moves.
+A3U_tacticalAI_sectorWatch   = true;  // T3: fortified units face outward on distinct arcs to cover approaches.
+A3U_tacticalAI_withdraw      = true;  // T5: badly-broken groups fall back and reform (highest-risk toggle).
+A3U_withdraw_confThreshold   = 0.2;   // Group confidence below which an organized withdrawal triggers.
+A3U_withdraw_minInterval     = 120;   // Per-group cooldown (s) between withdrawals.
+A3U_withdraw_fallbackDist    = 250;   // Distance (m) to bound back toward friendly ground.
+A3U_withdraw_timeout         = 90;    // Max seconds a withdrawal runs before the group resumes normal AI.

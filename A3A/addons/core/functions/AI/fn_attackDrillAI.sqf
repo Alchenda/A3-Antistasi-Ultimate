@@ -294,7 +294,7 @@ while {true} do
 										};
 									if (_doFlankS5) then
 										{
-										[_flankers,_nearX] spawn A3A_fnc_doFlank;
+										[_flankers,_nearX,_baseOfFire] spawn A3A_fnc_doFlank;
 										};
 									};
 								};
@@ -303,6 +303,21 @@ while {true} do
 					};
 				};
 
+			// T4: a suppressed group near a building pulls its non-MG riflemen in for cover/elevation.
+			if ((_taskX == "Assault" or {_taskX == "AssaultClose"}) and {missionNamespace getVariable ["A3U_tacticalAI_buildingCover", true]} and {missionNamespace getVariable ["A3U_tacticalAI_suppression", true]}) then
+				{
+				if ((([_groupX] call A3A_fnc_groupConfidence) < (missionNamespace getVariable ["A3U_buildingCover_confThreshold", 0.45])) and {time >= (_groupX getVariable ["A3A_buildingCoverCd", 0])}) then
+					{
+					private _bldIdx = (nearestTerrainObjects [_LeaderX, ["House"], (missionNamespace getVariable ["A3U_buildingCover_radius", 45])]) findIf {(_x buildingPos -1) isNotEqualTo []};
+					if (_bldIdx != -1) then
+						{
+						_groupX setVariable ["A3A_buildingCoverCd", time + (missionNamespace getVariable ["A3U_buildingCover_cooldown", 60])];
+						private _toCover = _movable select {alive _x and {!(_x getVariable ["maneuvering", false])} and {isNull objectParent _x} and {!(_x in _baseOfFire)}};
+						if (_toCover isNotEqualTo []) then {_toCover spawn A3A_fnc_hideInBuilding};
+						};
+					};
+				};
+			
 			if (_taskX == "Hide") then
 				{
 				if ((isNull _tank) and {isNull _air} and {_numObjectives <= 2*_numNearFriends}) then
@@ -312,7 +327,15 @@ while {true} do
 				else
 					{
 					_movable = _movable select {!(_x getVariable ["maneuvering",false])};
-					_movable spawn A3A_fnc_hideInBuilding;
+					if ((missionNamespace getVariable ["A3U_tacticalAI_withdraw", true]) and {missionNamespace getVariable ["A3U_tacticalAI_suppression", true]} and {([_groupX] call A3A_fnc_groupConfidence) < (missionNamespace getVariable ["A3U_withdraw_confThreshold", 0.2])} and {!(_groupX getVariable ["A3A_withdrawing", false])} and {time >= (_groupX getVariable ["A3A_withdrawCd", 0])}) then
+						{
+						_groupX setVariable ["A3A_withdrawCd", time + (missionNamespace getVariable ["A3U_withdraw_minInterval", 120])];
+						[_groupX] spawn A3A_fnc_fightingWithdrawal;
+						}
+					else
+						{
+						_movable spawn A3A_fnc_hideInBuilding;
+						};
 					};
 				};
 			}
