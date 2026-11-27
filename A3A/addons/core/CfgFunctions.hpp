@@ -58,6 +58,7 @@ class CfgFunctions
             class napalmDamage {};
             class napalmParticles {};
             class nearEnemy {};
+            class nightAirStealth {};
             class orbitalLanding {};
             class orbitalLandingSinglePod {};
             class paradrop {};

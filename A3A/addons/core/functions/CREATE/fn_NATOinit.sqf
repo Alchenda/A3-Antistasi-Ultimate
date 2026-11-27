@@ -274,8 +274,20 @@ if (sunOrMoon < 1) then { // Night time conditions
 //Reveals all air vehicles to the unit, if it is either gunner of a vehicle or equipped with a launcher
 if (_unit == gunner objectParent _unit or {(secondaryWeapon _unit) in allAA}) then
 {
+    // Night air stealth: a non-radar spotter can't hand itself a crisp air contact at spawn in the dark.
+    // Radar vehicles (radarType 2/4) are exempt - radar isn't blinded by night. See fn_nightAirStealth.
+    private _nightGate = (sunOrMoon < 1) && {missionNamespace getVariable ["A3U_nightAirStealth_enabled", true]};
+    private _ownVeh = objectParent _unit;
+    private _hasRadar = !isNull _ownVeh && {getNumber (configOf _ownVeh >> "radarType") in [2, 4]};
+    private _nightReveal = _nightGate && {!_hasRadar};
+    private _revealAmount = if (_nightReveal) then { missionNamespace getVariable ["A3U_nightAir_spawnReveal", 0.3] } else { 1.5 };
+    private _altSkip = missionNamespace getVariable ["A3U_nightAir_revealAltSkip", 150];
     {
-        if (!isNull driver _x) then { _unit reveal [_x, 1.5] };
+        if (!isNull driver _x) then {
+            // Skip a crisp reveal entirely for high-flying aircraft at night (no radar).
+            if (_nightReveal && {((getPosATL _x) select 2) > _altSkip}) then { continue };
+            _unit reveal [_x, _revealAmount];
+        };
     } forEach (_unit nearEntities ["Air", distanceSPWN*1]);
 };
 

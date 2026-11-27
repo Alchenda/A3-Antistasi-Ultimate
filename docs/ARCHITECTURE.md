@@ -22,7 +22,7 @@
   `if (!hasInterface) exitWith {}` guards UI. AI reaction EHs (`fn_AIreactOnKill`,
   `fn_AIVEHinit`) run where the unit/vehicle is local (server or the owning HC).
 
-## The four target systems
+## The target systems
 
 ### 1. Enemy base mortars hit exact player position with no line of sight
 
@@ -79,20 +79,53 @@
   store), guarded on the vehicle actually having a CM launcher. Runs where the vehicle is local
   (player client or owning HC), so locality-safe.
 
+### 5. Enemy AI spots/tracks player aircraft as well at night as at noon
+
+- **The gap:** nothing in the mod ties aircraft detection to darkness. A flying player aircraft is
+  spotted and tracked by enemy AI exactly as well at 03:00 as at midday. The only night awareness
+  concession is the generic no-NVG ground-unit spotting cut (`fn_NATOinit.sqf:252-253`); air is
+  unaffected, and the spawn-time air reveal (`fn_NATOinit.sqf:274-280`) hands any AA gunner / MANPAD
+  carrier a crisp `reveal [air, 1.5]` regardless of the hour.
+- **Fix (implemented):** a server-side loop `A3A_fnc_nightAirStealth`
+  (`core/functions/AI/fn_nightAirStealth.sqf`, spawned from `fn_initServer.sqf`) degrades enemy
+  knowledge of flying `teamPlayer` aircraft at night, scaled by a darkness strength `0..1` and by
+  range. Darkness comes from `getLighting` ambient brightness (folds in moon phase + overcast, same
+  source `A3A_fnc_isDaytime` trusts) boosted by fog via `A3A_fnc_fogCheck`; daylight is
+  short-circuited cheaply via `A3A_fnc_isDaytime`. Per qualifying enemy group, scaled by
+  `dark × range`:
+  - **(a) brief lose-sight / reacquire** — a probabilistic `forgetTarget`; the engine re-spots if LOS
+    holds, so contact flickers rather than being wiped.
+  - **(b) knowledge ceiling** — caps how high `knowsAbout` may climb (tighter the farther away), so a
+    dark fast mover can't be perfectly tracked from distance (also a `forgetTarget` when over ceiling).
+  - **(c) deception** — `createTarget` relays a *misleading* contact at a wrong position along a wrong
+    heading, so the side slews onto empty air. `createTarget`'s signature is engine-version sensitive
+    and could not be validated here, so the call is wrapped in `try/catch` with a one-shot warn: a bad
+    signature degrades to a no-op instead of erroring every tick. **Shipped enabled** per maintainer
+    decision; confirm/correct the signature in-game (gate 1) — it is already on.
+  - **Radar exemption:** groups with a `radarType` 2/4 vehicle (same test as `fn_AIVEHinit.sqf:26`) are
+    **fully exempt** — radar isn't blinded by darkness. Also gates the `fn_NATOinit.sqf` spawn reveal:
+    at night a non-radar spotter gets a weak reveal (`A3U_nightAir_spawnReveal`, 0.3) and none at all
+    for high-flying aircraft; radar vehicles keep the stock `1.5`.
+- **Locality:** enemy groups are owned by the server or a headless client; every knowledge op is
+  routed to the owner with `remoteExec [fn, leader _group]`. Scope is tight — only `teamPlayer`
+  aircraft and only `Occupants`/`Invaders` groups are touched.
+
 ## Tunables
 
 All gameplay parameters that deviate from stock Antistasi live in a single file,
 `A3A/addons/core/functions/init/fn_initVarUltimate.sqf`, under the `A3U_` namespace (registered
 in `CfgFunctions.hpp`, called from the end of `fn_initVarCommon.sqf` so it runs on both client and
-server). Covers all four systems above plus the tactical-AI knobs. The function bodies read each
+server). Covers all five systems above plus the tactical-AI knobs. The function bodies read each
 value via `missionNamespace getVariable ["A3U_xxx", <default>]`; new tunable parameters must be
 declared there rather than hard-coded.
 
 ## Verification
 
-- **Static:** SQF is hand-validated against the conventions cheat-sheet; `AntistasiBuilder.exe`
-  build not run here (see STATUS). No new globals without the `A3A`/`A3U` namespace; no new
-  remoteExec.
+- **Static:** SQF is hand-validated against the conventions cheat-sheet and passes the in-repo
+  `tools/sqf_validate.py` bracket/semicolon checker; `AntistasiBuilder.exe` build not run here (see
+  STATUS). No new globals without the `A3A`/`A3U` namespace. System 5 adds locality-routed
+  `remoteExec` of knowledge ops (`forgetTarget`/`createTarget`) to the owning machine via
+  `leader _group` — the established idiom; `CfgRemoteExec` is open on this mission.
 - **In-game / MP gates: BLOCKED.** Arma 3, Arma 3 Tools and the build toolchain are **not
   installed on this machine** (no `hemtt`, no Arma). Every in-game claim is therefore
   unverified. See `docs/STATUS.json`. These gates must be run by someone with the toolchain

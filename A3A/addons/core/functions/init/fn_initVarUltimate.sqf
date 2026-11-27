@@ -80,3 +80,38 @@ A3U_samAltMin           = 50;    // Target AGL (m) at/below which acquisition ga
 A3U_samAltMax           = 200;   // Target AGL (m) at/above which acquisition gain is at the full rate.
 A3U_samAcqGainMax       = 0.1;   // Maximum acquisition gain per tick (clear LOS, high altitude).
 A3U_samContactShareTime = 60;    // Seconds a SAM contact is datalinked to the rest of the side (stock was 300 = 5 min).
+
+////////////////////////////////////////
+//  NIGHT AIR STEALTH                 ///
+//  (fn_nightAirStealth, fn_NATOinit) ///
+////////////////////////////////////////
+// At night the enemy spots/tracks player aircraft worse - harder to acquire, may briefly lose sight and
+// reacquire, uncertain position/heading, and spotters may relay a misleading heading. Scales with real
+// darkness (moon + overcast + fog) and range. Radar-equipped groups (radarType 2/4) are fully exempt.
+Info("Initialising Ultimate: night air stealth variables");
+
+A3U_nightAirStealth_enabled   = true;  // Master toggle for the whole night air-stealth system.
+A3U_nightAirStealth_interval  = 15;    // Loop sleep (s). Higher = cheaper, less responsive.
+A3U_nightAir_scanRadius       = 2000;  // Radius (m) around each aircraft to search for enemy groups.
+A3U_nightAir_minAGL           = 20;    // Min AGL (m) for an aircraft to qualify (excludes parked/landing).
+A3U_nightAir_minSpeed         = 5;     // Min speed (m/s) to qualify (excludes stationary hover on a pad).
+// Darkness gradient (0..1 effect strength) - from getLighting ambient brightness + fog boost.
+A3U_nightAir_brightDay        = 25;    // getLighting brightness at/above which effect = 0 (near daylight).
+A3U_nightAir_brightNight      = 1;     // getLighting brightness at/below which effect = full (pitch black).
+A3U_nightAir_fogWeight        = 0.8;   // How much fog (1 - visibility) can push a dim night toward full effect.
+// (a) Lose-sight / reacquire.
+A3U_nightAir_forgetThreshold  = 1.0;   // Min knowsAbout before a group is eligible for degradation at all.
+A3U_nightAir_forgetChance     = 0.35;  // Base chance/tick a knowing group briefly loses the aircraft (x dark x range).
+// (b) Knowledge ceiling (harder to acquire / hold from distance).
+A3U_nightAir_knowCeilNear     = 2.0;   // Max knowsAbout allowed at close range on the darkest night.
+A3U_nightAir_knowCeilFar      = 1.0;   // Max knowsAbout allowed at scan-radius distance on the darkest night.
+A3U_nightAir_knowCeilDist     = 400;   // Distance (m) where the ceiling transitions Near -> Far.
+// (c) Deception (false heading) - shipped ON, defensively wrapped (createTarget signature is version-sensitive).
+A3U_nightAir_deceptionEnabled   = true;  // Inject misleading false contacts (wrong position/heading).
+A3U_nightAir_deceptionChance    = 0.15;  // Base chance/tick a knowing group gets a false contact (x dark x range).
+A3U_nightAir_deceptionOffsetMin = 150;   // Min lateral offset (m) of the false contact from the real aircraft.
+A3U_nightAir_deceptionOffsetMax = 500;   // Max lateral offset (m).
+A3U_nightAir_deceptionHeadingErr = 90;   // Max heading error (deg) applied so the relayed trajectory is wrong.
+// Spawn-reveal gate (fn_NATOinit): non-radar AA/MANPAD get a weaker air reveal at spawn at night.
+A3U_nightAir_spawnReveal      = 0.3;   // Reveal amount for non-radar AA/MANPAD at night (stock = 1.5).
+A3U_nightAir_revealAltSkip    = 150;   // AGL (m) above which night spawn-reveal is skipped (non-radar only).
