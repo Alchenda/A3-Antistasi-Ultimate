@@ -107,10 +107,12 @@ while {true} do {
         private _dark = (_darkBase max ((1 - _vis) * _fogWeight)) min 1;
 
         // Is this player lit up (D2)? Weapon light on, or an IR laser active. Cheap booleans, read once.
-        // D2 (flashlight/IR at night) disabled: unitLightIsOn / isIRLaserOn are not valid SQF commands
-        // and broke this function's compile. Left as a stub (false) so D3 smoke and D5 night ceiling still
-        // run. Re-enable later only with a verified way to read a unit's weapon light / IR laser state.
-        private _lit = false;
+        // D2: is this player lit up? isFlashlightOn / isIRLaserOn are BINARY (unit isXOn weapon) and
+        // report whether a linked attachment is actually switched ON. Reliable where the player is local
+        // (listen host / their own client); on a dedicated server a remote player's on/off state may not
+        // be synced, in which case D2 simply under-fires - it only ever ADDS detection, never hides.
+        private _cw = currentWeapon _player;
+        private _lit = _cw != "" && {(_player isFlashlightOn _cw) || {_player isIRLaserOn _cw}};
 
         // Is this player inside a smoke cloud (D3)? One nearestObjects probe, reused for every enemy group.
         private _inSmoke = (count (nearestObjects [getPosATL _player, _smokeTypes, _smokeRadius])) > 0;

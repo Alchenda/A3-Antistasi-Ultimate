@@ -207,8 +207,18 @@ player setVariable ["compromised",0];
 player addEventHandler ["FiredMan", {
     _player = _this select 0;
     if (captive _player) then {
+        // D1: firing a SUPPRESSED weapon gives a captive player away at a much shorter range than an
+        // unsuppressed shot. weaponAccessories is BINARY (unit weaponAccessories weapon) and returns
+        // [silencer, pointer, optics, bipod]; element 0 is the muzzle slot. A suppressor is a muzzle
+        // device with ItemInfo "type" 101 (same test fn_sellClass uses). Unsuppressed keeps the stock
+        // ~300 m give-away radius; suppressed uses A3U_suppressorBreakDist. This EH is local to the
+        // firing player, so the weapon-state reads are reliable.
+        private _cw = currentWeapon _player;
+        private _muzzle = if (_cw != "") then {(_player weaponAccessories _cw) select 0} else {""};
+        private _suppressed = _muzzle != "" && {getNumber (configFile >> "CfgWeapons" >> _muzzle >> "ItemInfo" >> "type") == 101};
+        private _breakDist = if (_suppressed) then {missionNamespace getVariable ["A3U_suppressorBreakDist", 50]} else {300};
         //if ({((side _x== Invaders) or (side _x== Occupants)) and (_x knowsAbout player > 1.4)} count allUnits > 0) then
-        if ({if (((side _x == Occupants) or (side _x == Invaders)) and (_x distance player < 300)) exitWith {1}} count allUnits > 0) then {
+        if ({if (((side _x == Occupants) or (side _x == Invaders)) and (_x distance player < _breakDist)) exitWith {1}} count allUnits > 0) then {
             [_player,false] remoteExec ["setCaptive",0,_player];
             _player setCaptive false;
         }
