@@ -169,7 +169,8 @@ else            // ground vehicle
         _cargoGroup selectLeader driver _vehicle;
 
         //Create the path waypoints
-        private _landPos = [_posDestination, getPosATL _vehicle, false, _landPosBlacklist] call A3A_fnc_findSafeRoadToUnload;
+        private _qrfStandoff = [0, missionNamespace getVariable ["A3U_qrf_minDismountDist", 150]] select (missionNamespace getVariable ["A3U_tacticalAI_qrfStandoff", false]);
+        private _landPos = [_posDestination, getPosATL _vehicle, false, _landPosBlacklist, _qrfStandoff] call A3A_fnc_findSafeRoadToUnload;
         _landPosBlacklist pushBack _landPos;
         [getPosATL _vehicle, _landPos, _cargoGroup] call A3A_fnc_WPCreate;
 
@@ -189,7 +190,8 @@ else            // ground vehicle
         // driver + large cargo. Unload and RTB
 
         //Set up vehicle waypoints
-        private _landPos = [_posDestination, getPosATL _vehicle, false, _landPosBlacklist] call A3A_fnc_findSafeRoadToUnload;
+        private _qrfStandoff = [0, missionNamespace getVariable ["A3U_qrf_minDismountDist", 150]] select (missionNamespace getVariable ["A3U_tacticalAI_qrfStandoff", false]);
+        private _landPos = [_posDestination, getPosATL _vehicle, false, _landPosBlacklist, _qrfStandoff] call A3A_fnc_findSafeRoadToUnload;
         _landPosBlacklist pushBack _landPos;
         [getPosATL _vehicle, _landPos, _crewGroup] call A3A_fnc_WPCreate;
 
@@ -218,7 +220,8 @@ else            // ground vehicle
         if (_vehType in FactionGet(all,"vehiclesArmor")) then { _vehicle allowCrewInImmobile true };
 
         //Set up vehicle waypoints
-        private _landPos = [_posDestination, getPosATL _vehicle, false, _landPosBlacklist] call A3A_fnc_findSafeRoadToUnload;
+        private _qrfStandoff = [0, missionNamespace getVariable ["A3U_qrf_minDismountDist", 150]] select (missionNamespace getVariable ["A3U_tacticalAI_qrfStandoff", false]);
+        private _landPos = [_posDestination, getPosATL _vehicle, false, _landPosBlacklist, _qrfStandoff] call A3A_fnc_findSafeRoadToUnload;
         _landPosBlacklist pushBack _landPos;
         [getPosATL _vehicle, _landPos, _crewGroup] call A3A_fnc_WPCreate;
 

@@ -260,6 +260,33 @@ if (_side == Invaders || _side == Occupants) then {
 		}];
 	};
 
+	// Crew bail watcher: ground combat vehicles only, enemy-side, feature-gated.
+	// Spawns a low-frequency loop that waits until the vehicle is immobilised or
+	// badly damaged while live crew remain aboard, then delegates to fn_crewBail.
+	// Air vehicles are excluded; the helicopter Dammaged EH above already handles
+	// them. Captured/pre-placed/non-faction airframes are unaffected because this
+	// block is inside the Invaders/Occupants guard and the isKindOf "Air" check.
+	if (!(missionNamespace getVariable ["A3U_tacticalAI_crewBail", true])) then {} else {
+	if (!(_veh isKindOf "Air") && {_veh isKindOf "LandVehicle"} && {fullCrew [_veh, "", true] isNotEqualTo []}) then {
+		[_veh] spawn {
+			params ["_veh"];
+			// Wait until the global is available (server init)
+			waitUntil { sleep 2; !isNil "serverInitDone" || !alive _veh };
+			if (!alive _veh) exitWith {};
+			private _threshold = missionNamespace getVariable ["A3U_crewBail_damageThreshold", 0.7];
+			while {alive _veh && !(_veh getVariable ["A3A_crewBailed", false])} do {
+				sleep 5;
+				if (!alive _veh) exitWith {};
+				// Trigger when immobilised or damage exceeds threshold AND live crew remain
+				private _shouldBail = (!canMove _veh || {damage _veh > _threshold}) && {({alive _x} count crew _veh) > 0};
+				if (_shouldBail) then {
+					[_veh] spawn A3A_fnc_crewBail;
+				};
+			};
+		};
+	};
+	};
+
     _veh addEventHandler ["IncomingMissile", {
 		params ["_veh", "_ammo", "_source", "_instigator"];
 		private _group = group _veh;

@@ -200,3 +200,67 @@ A3U_withdraw_confThreshold   = 0.2;   // Group confidence below which an organiz
 A3U_withdraw_minInterval     = 120;   // Per-group cooldown (s) between withdrawals.
 A3U_withdraw_fallbackDist    = 250;   // Distance (m) to bound back toward friendly ground.
 A3U_withdraw_timeout         = 90;    // Max seconds a withdrawal runs before the group resumes normal AI.
+
+////////////////////////////////////////
+//  TACTICAL AI - ROUND 2             ///
+//  (buildings, grenades, focus fire, ///
+//   morale, crew bail, QRF)          ///
+////////////////////////////////////////
+Info("Initialising Ultimate: tactical AI round 2 variables");
+
+// Building clear
+A3U_tacticalAI_buildingClear = true;  // Master toggle: AI actively clear enemy-held buildings.
+A3U_buildingClear_maxUnits   = 4;     // Max units committed to a single building-clear task.
+
+// Tactical grenades
+A3U_tacticalAI_grenades      = true;  // Master toggle: AI use grenades against clustered enemies.
+A3U_grenade_minRange         = 12;    // Min range (m) at which a grenade throw is attempted (safety margin).
+A3U_grenade_maxRange         = 35;    // Max range (m) for a grenade throw.
+A3U_grenade_chance           = 0.3;   // Chance (0..1) per eligible opportunity to throw a grenade.
+A3U_grenade_cooldown         = 25;    // Per-unit cooldown (s) between grenade throws.
+
+// Focus fire
+A3U_tacticalAI_focusFire     = true;  // Master toggle: group concentrates fire on the highest-priority target.
+A3U_focusFire_holdTime       = 6;     // Seconds the group holds focus-fire before re-evaluating the target.
+
+// Cover advance (bound-to-cover)
+A3U_tacticalAI_coverAdvance  = true;  // Master toggle: units advance using short bounding moves to cover.
+A3U_coverAdvance_cooldown    = 20;    // Per-group cooldown (s) between cover-advance moves.
+
+// Search/sweep after losing contact
+A3U_tacticalAI_searchSweep   = true;  // Master toggle: group sweeps an area after losing contact with the enemy.
+A3U_search_duration          = 60;    // Max seconds the sweep phase lasts before the group gives up.
+A3U_search_radius            = 40;    // Radius (m) of the search sweep around the last known contact.
+A3U_search_memory            = 45;    // Seconds a last-known position is remembered before the sweep starts.
+
+// Casualty morale penalties
+A3U_tacticalAI_casualtyMorale = true; // Master toggle: casualties cause immediate confidence hits.
+A3U_casualty_confHit         = 0.1;   // Confidence subtracted per friendly casualty in the group.
+A3U_leaderDeath_confHit      = 0.3;   // Extra confidence hit when the group leader is killed.
+
+// Morale contagion (spreading low morale between nearby groups)
+A3U_tacticalAI_moraleContagion = true; // Master toggle: low morale bleeds to adjacent friendly groups.
+A3U_contagion_interval       = 12;    // Loop sleep (s) between contagion pulses.
+A3U_contagion_radius         = 120;   // Radius (m) in which a broken group can spread low morale.
+A3U_contagion_rate           = 0.03;  // Confidence subtracted per pulse from groups inside the contagion radius.
+
+// Rally (recovering from low morale with a leader command)
+A3U_tacticalAI_rally         = true;  // Master toggle: group leaders can rally broken subordinates.
+A3U_rally_radius             = 50;    // Radius (m) the leader orders units to rally toward.
+A3U_rally_recoverMul         = 2;     // Confidence recovery multiplier applied during a rally.
+A3U_rally_noLeaderMul       = 1.0;   // Recovery multiplier when the group's leader is dead (<1 = rally slower leaderless).
+
+// QRF stand-off (vehicles dismount further from contact)
+A3U_tacticalAI_qrfStandoff   = true;  // Master toggle: QRF vehicles stop and dismount at a safe stand-off distance.
+A3U_qrf_minDismountDist      = 150;   // Min distance (m) from last known enemy contact for QRF dismount.
+
+// Mutual support between garrisons
+A3U_tacticalAI_mutualSupport = true;  // Master toggle: nearby garrisons reinforce each other when engaged.
+A3U_mutualSupport_interval   = 30;    // Loop sleep (s) between mutual-support checks.
+A3U_mutualSupport_radius     = 1500;  // Radius (m) within which a garrison will respond to a neighbour's call.
+A3U_mutualSupport_cooldown   = 300;   // Per-garrison cooldown (s) between mutual-support dispatches.
+A3U_mutualSupport_minGarrison = 1;   // Min garrison squads a donor must retain after lending (never empties a garrison).
+
+// Crew bail from burning/disabled vehicles
+A3U_tacticalAI_crewBail      = true;  // Master toggle: vehicle crew bail out when vehicle damage exceeds threshold.
+A3U_crewBail_damageThreshold = 0.7;   // Vehicle damage (0..1) above which the crew bails out.

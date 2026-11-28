@@ -134,6 +134,17 @@ while {true} do
 			_numObjectives = count _objectivesX;
 			_taskX = _groupX getVariable ["taskX","Patrol"];
 			_nearX = _groupX call A3A_fnc_nearEnemy;
+			// #6: search memory - record last-known contact position/time whenever we have a live contact
+			if !(isNull _nearX) then
+				{
+				_groupX setVariable ["A3A_lastContactPos", getPosATL _nearX];
+				_groupX setVariable ["A3A_lastContactTime", time];
+				};
+			// #4: focus fire - concentrate the group on the highest-priority target once per tick
+			if (missionNamespace getVariable ["A3U_tacticalAI_focusFire", true]) then
+				{
+				[_groupX, _objectivesX] call A3A_fnc_focusFire;
+				};
 			_soldiers = ((units _groupX) select {[_x] call A3A_fnc_canFight}) - [_groupX getVariable ["mortarX",objNull]];
 			_numSoldiers = count _soldiers;
 
@@ -211,7 +222,17 @@ while {true} do
 					{
 					if (_nearX distance _LeaderX > 150) then
 						{
-						_groupX setVariable ["taskX","Patrol"];
+						// #6: search memory - on lost contact, sweep the last-known position before dropping to Patrol
+						if ((missionNamespace getVariable ["A3U_tacticalAI_searchSweep", true]) and {isNull _nearX} and {time < ((_groupX getVariable ["A3A_lastContactTime", -1e9]) + (missionNamespace getVariable ["A3U_search_memory", 45]))}) then
+							{
+							_groupX setVariable ["taskX","Search"];
+							_groupX setVariable ["A3A_searchStart", time];
+							_taskX = "Search";
+							}
+						else
+							{
+							_groupX setVariable ["taskX","Patrol"];
+							};
 						}
 					else
 						{
@@ -220,6 +241,13 @@ while {true} do
 							{
 							[_x,_nearX] call A3A_fnc_suppressingFire;
 							} forEach _baseOfFire select {(_x getVariable ["typeOfSoldier",""] == "MGMan") or (_x getVariable ["typeOfSoldier",""] == "StaticGunner")};
+
+							// #5: cover advance - under base-of-fire, bound the non-BoF riflemen forward via cover
+							if (missionNamespace getVariable ["A3U_tacticalAI_coverAdvance", true]) then
+								{
+								private _bounders = _movable select {alive _x and {!(_x getVariable ["maneuvering",false])} and {isNull objectParent _x} and {!(_x in _baseOfFire)}};
+								if (_bounders isNotEqualTo []) then {[_bounders, _nearX] spawn A3A_fnc_boundToCover};
+								};
 
 							if (sunOrMoon < 1) then
 								{
@@ -243,7 +271,17 @@ while {true} do
 				{
 				if (_nearX distance _LeaderX > 150) then
 					{
-					_groupX setVariable ["taskX","Patrol"];
+					// #6: search memory - on lost contact, sweep the last-known position before dropping to Patrol
+					if ((missionNamespace getVariable ["A3U_tacticalAI_searchSweep", true]) and {isNull _nearX} and {time < ((_groupX getVariable ["A3A_lastContactTime", -1e9]) + (missionNamespace getVariable ["A3U_search_memory", 45]))}) then
+						{
+						_groupX setVariable ["taskX","Search"];
+						_groupX setVariable ["A3A_searchStart", time];
+						_taskX = "Search";
+						}
+					else
+						{
+						_groupX setVariable ["taskX","Patrol"];
+						};
 					}
 				else
 					{
@@ -276,7 +314,28 @@ while {true} do
 											}
 										else
 											{
-											[[_flankers,_nearX] call BIS_fnc_nearestPosition,_nearX,_building] spawn A3A_fnc_assaultBuilding;
+											// #2: building clear - use the dedicated clear/occupy drill when enabled, else the legacy assault
+											if (missionNamespace getVariable ["A3U_tacticalAI_buildingClear", true]) then
+												{
+												[_flankers,_nearX,_building] spawn A3A_fnc_clearBuilding;
+												}
+											else
+												{
+												[[_flankers,_nearX] call BIS_fnc_nearestPosition,_nearX,_building] spawn A3A_fnc_assaultBuilding;
+												};
+											};
+										};
+									// #3: tactical grenade - frag a building/cover target when no friendly clear team is inside
+									if ((missionNamespace getVariable ["A3U_tacticalAI_grenades", true]) and {!(_building getVariable ["assaulted",false])} and {random 1 < (missionNamespace getVariable ["A3U_grenade_chance", 0.3])}) then
+										{
+										private _gMin = missionNamespace getVariable ["A3U_grenade_minRange", 12];
+										private _gMax = missionNamespace getVariable ["A3U_grenade_maxRange", 35];
+										private _candidates = (_baseOfFire + _flankers) select {alive _x and {isNull objectParent _x} and {(_x distance _nearX) >= _gMin} and {(_x distance _nearX) <= _gMax} and {time >= (_x getVariable ["A3A_grenadeCd", 0])}};
+										if (_candidates isNotEqualTo []) then
+											{
+											private _thrower = _candidates select 0;
+											_thrower setVariable ["A3A_grenadeCd", time + (missionNamespace getVariable ["A3U_grenade_cooldown", 25])];
+											[_thrower, getPosATL _nearX] call A3A_fnc_tacticalGrenade;
 											};
 										};
 									}
@@ -318,6 +377,38 @@ while {true} do
 					};
 				};
 			
+			// #6: Search - after losing contact, sweep the last-known position before giving up
+			if (_taskX == "Search") then
+				{
+				if !(isNull _nearX) then
+					{
+					// re-contact: resume the assault
+					_groupX setVariable ["taskX","Assault"];
+					_taskX = "Assault";
+					}
+				else
+					{
+					if (time > ((_groupX getVariable ["A3A_searchStart", time]) + (missionNamespace getVariable ["A3U_search_duration", 60]))) then
+						{
+						// sweep window expired: give up and return to patrol
+						_groupX setVariable ["taskX","Patrol"];
+						_taskX = "Patrol";
+						}
+					else
+						{
+						private _searchPos = _groupX getVariable ["A3A_lastContactPos", []];
+						if (_searchPos isNotEqualTo []) then
+							{
+							_groupX setCombatMode "YELLOW";
+							_groupX setBehaviour "COMBAT";
+							{
+							_x doMove _searchPos;
+							} forEach (_movable select {alive _x and {!(_x getVariable ["maneuvering",false])} and {isNull objectParent _x}});
+							};
+						};
+					};
+				};
+
 			if (_taskX == "Hide") then
 				{
 				if ((isNull _tank) and {isNull _air} and {_numObjectives <= 2*_numNearFriends}) then

@@ -24,7 +24,27 @@ private _c = _group getVariable ["A3A_groupConfidence", 1.0];
 private _t = _group getVariable ["A3A_confStamp", time];
 
 // Lazy time-based recovery toward full confidence
-_c = (_c + (time - _t) * (missionNamespace getVariable ["A3U_supp_confRecoverRate", 0.03])) min 1.0;
+private _rate = missionNamespace getVariable ["A3U_supp_confRecoverRate", 0.03];
+
+// Rally: a living leader near his men steadies them, so they recover faster; if the leader is dead/null
+// the group rallies at the base rate (optionally slightly slower). Cheap, side-effect-safe, same return
+// contract. Tunables live in fn_initVarUltimate.sqf (A3U_rally_*, toggle A3U_tacticalAI_rally).
+if (missionNamespace getVariable ["A3U_tacticalAI_rally", true]) then {
+    private _leader = leader _group;
+    if (!isNull _leader && {alive _leader}) then {
+        // Is the leader actually with (near) his men? Measure to the group as a whole cheaply.
+        private _rallyRadius = missionNamespace getVariable ["A3U_rally_radius", 50];
+        private _near = (units _group) findIf {_x isNotEqualTo _leader && {alive _x} && {_x distance _leader <= _rallyRadius}};
+        if (_near != -1) then {
+            _rate = _rate * (missionNamespace getVariable ["A3U_rally_recoverMul", 1.5]);
+        };
+    } else {
+        // Leaderless group rallies no faster than base (optionally slower).
+        _rate = _rate * (missionNamespace getVariable ["A3U_rally_noLeaderMul", 1.0]);
+    };
+};
+
+_c = (_c + (time - _t) * _rate) min 1.0;
 
 _group setVariable ["A3A_groupConfidence", _c];
 _group setVariable ["A3A_confStamp", time];

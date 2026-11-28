@@ -328,6 +328,8 @@ A3A_startupState = "completed"; publicVariable "A3A_startupState";
 [] spawn A3A_fnc_despawnQueueProcessor;
 [] spawn A3A_fnc_nightAirStealth;                   // Night air-spotting degradation loop
 [] spawn A3A_fnc_groundDetection;                   // Ground spotting realism loop (AI_AUDIT D0)
+[] spawn A3A_fnc_moraleContagion;                   // AI_TACTICS #8
+[] spawn A3A_fnc_garrisonMutualSupport;             // AI_TACTICS #11
 [] spawn SCRT_fnc_rivals_activityUpdateLoop;
 [] spawn SCRT_fnc_rivals_eventLoop;
 if (areRandomEventsEnabled) then {

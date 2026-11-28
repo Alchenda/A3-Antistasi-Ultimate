@@ -1,4 +1,4 @@
-params ["_destinationX", "_originX", "_safe", "_blacklist"];
+params ["_destinationX", "_originX", "_safe", "_blacklist", ["_minStandoff", 0]];
 
 if (count _blackList == 0) then {_blackList = [[0,0,0]]};
 private _radiusX = [400, 50] select (_safe);
@@ -14,6 +14,9 @@ private _road = nil;
 private _ok = nil;
 while {_roads isEqualTo []} do {
 	_roadsTmp = (_destinationX nearRoads _radiusX) select {surfaceType (position _x) != "#GdtForest" && {surfaceType (position _x)!= "#GdtRock" && {surfaceType (position _x)!= "#GdtGrassTall"}}};
+	if (_minStandoff > 0) then {
+		_roadsTmp = _roadsTmp select {_destinationX distance2D (position _x) >= _minStandoff};
+	};
 	{
 		_road = _x;
 		_ok = true;

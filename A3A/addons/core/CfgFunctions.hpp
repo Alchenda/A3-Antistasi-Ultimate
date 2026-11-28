@@ -64,6 +64,13 @@ class CfgFunctions
             class groupConfidence {};
             class groundDetection {};
             class fightingWithdrawal {};
+            class clearBuilding {};
+            class tacticalGrenade {};
+            class focusFire {};
+            class boundToCover {};
+            class moraleContagion {};
+            class crewBail {};
+            class garrisonMutualSupport {};
             class orbitalLanding {};
             class orbitalLandingSinglePod {};
             class paradrop {};

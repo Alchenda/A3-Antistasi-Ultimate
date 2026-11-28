@@ -90,6 +90,28 @@ if (!fleeing leader _group and random 1 < 0.5) then
     _group allowFleeing (_flee max 0 min 1);
 };
 
+// DCO-style casualty morale: losing a man shakes the group's confidence; losing the LEADER hits harder.
+// Purely additive to the existing flee logic above - we only read/write the A3A_groupConfidence state var
+// (owned here where _group is local). Tunables live in fn_initVarUltimate.sqf (A3U_casualty_*,
+// A3U_leaderDeath_*, toggle A3U_tacticalAI_casualtyMorale).
+if (missionNamespace getVariable ["A3U_tacticalAI_casualtyMorale", true]) then {
+    private _conf = [_group] call A3A_fnc_groupConfidence;  // recovers first, returns 0..1
+    private _hit = missionNamespace getVariable ["A3U_casualty_confHit", 0.1];
+    // Was the fallen unit the group's leader? Leadership may already have been reassigned by the engine,
+    // so treat it as a leader loss if _unit IS still the current leader, OR a stored leader flag is set,
+    // OR the dead _unit has been replaced by a different alive leader. Either way apply the heavier hit.
+    private _curLeader = leader _group;
+    private _wasLeader = (_unit isEqualTo _curLeader)
+        || {_unit getVariable ["A3A_wasLeader", false]}
+        || {!(alive _unit) && {!(isNull _curLeader)} && {_curLeader isNotEqualTo _unit} && {_unit getVariable ["isLeader", false]}};
+    if (_wasLeader) then {
+        _hit = _hit max (missionNamespace getVariable ["A3U_leaderDeath_confHit", 0.25]);
+    };
+    private _new = (_conf - _hit) max 0;
+    _group setVariable ["A3A_groupConfidence", _new];
+    _group setVariable ["A3A_confStamp", time];
+};
+
 if (_group getVariable ["A3A_reactingToKill", false]) exitWith {};      // don't spam this loop
 _group setVariable ["A3A_reactingToKill", true];
 
