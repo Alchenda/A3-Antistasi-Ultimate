@@ -1,5 +1,21 @@
 # 12
 
+# 12.4.6
+
+Hotfix for 12.4.5, which failed to load. Two SQF compile errors in the round-2 detection code
+slipped past the build (hemtt packs SQF without compiling it) and only surfaced at runtime. Full
+detail in `docs/RELEASE_SUMMARY_12.4.6.md`.
+
+### Fixed:
+> - 12.4.5 would not load - selecting a save did nothing, and the save-load intro animation, vehicle garage, and commander "Y" menu were all dead (#TBD)
+>   - `fn_initClient` failed to compile (an invalid expression in the suppressor-aware undercover FiredMan handler added in 12.4.4), so no client-side init ran. Reverted that handler to its stock behaviour.
+>   - `fn_groundDetection` failed to compile - it used `unitLightIsOn` / `isIRLaserOn`, which are not valid SQF commands - leaving `A3A_fnc_groundDetection` undefined and aborting server init. Removed the invalid calls.
+
+### Changes:
+> - Two ground-detection sub-features shelved pending a verified engine command (#TBD)
+>   - D1 (firing a suppressed weapon shortens your undercover give-away range) and D2 (a flashlight / IR laser at night makes you easier to spot) are disabled. The rest of the ground-detection loop - D3 smoke concealment and D5 night/fog spotting ceiling - remains active, as do all other AI audit and tactics features from 12.4.4 / 12.4.5.
+
+
 # 12.4.5
 
 Second AI tactics pass (buildings, grenades, morale, crew bail, QRF dismount), building on 12.4.4's
