@@ -107,10 +107,10 @@ while {true} do {
         private _dark = (_darkBase max ((1 - _vis) * _fogWeight)) min 1;
 
         // Is this player lit up (D2)? Weapon light on, or an IR laser active. Cheap booleans, read once.
-        private _cw = currentWeapon _player;
-        private _lit = (unitLightIsOn _player)
-            || {isIRLaserOn _player}
-            || {_cw != "" && {_player isIRLaserOn _cw}};
+        // D2: is this player's weapon light on? (The IR-laser `isIRLaserOn` checks were removed - the
+        // binary form `unit isIRLaserOn weapon` is not valid SQF and failed the whole function's compile.
+        // The weapon-flashlight case is the primary one; unitLightIsOn is a stable, long-standing command.)
+        private _lit = unitLightIsOn _player;
 
         // Is this player inside a smoke cloud (D3)? One nearestObjects probe, reused for every enemy group.
         private _inSmoke = (count (nearestObjects [getPosATL _player, _smokeTypes, _smokeRadius])) > 0;

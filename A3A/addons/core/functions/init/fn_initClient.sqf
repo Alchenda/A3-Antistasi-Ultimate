@@ -212,7 +212,7 @@ player addEventHandler ["FiredMan", {
         // bipod]; index 0 is the muzzle slot. We treat any fitted muzzle device (ItemInfo type 101) as a
         // suppressor - the stock game only fits suppressors/flash hiders to that slot and either muffles
         // the report. Unsuppressed keeps the original ~300 m giveaway radius; suppressed uses the tunable.
-        private _muzzle = (weaponAccessories _player) param [0, ""];
+        private _muzzle = ((weaponAccessories _player) + [""]) select 0;
         private _suppressed = _muzzle != "" && {getNumber (configFile >> "CfgWeapons" >> _muzzle >> "ItemInfo" >> "type") == 101};
         private _breakDist = if (_suppressed) then {
             missionNamespace getVariable ["A3U_suppressorBreakDist", 50]
