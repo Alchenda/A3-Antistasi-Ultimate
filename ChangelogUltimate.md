@@ -1,5 +1,29 @@
 # 12
 
+# 12.4.5
+
+Second AI tactics pass (buildings, grenades, morale, crew bail, QRF dismount), building on 12.4.4's
+group-confidence system. Implementation of `docs/AI_TACTICS_PLAN.md`; full detail in
+`docs/RELEASE_SUMMARY_12.4.5.md`. Every new behavior is a toggle in `fn_initVarUltimate.sqf`
+(`A3U_` namespace), defaults on with conservative values.
+
+### AI:
+> - Fireteam building clears and grenade use (#TBD)
+>   - AI clear buildings as a stacked fireteam (one covers while the next moves to a distinct position) instead of a lone rush, and will frag an enemy holed up in cover or a building (consuming a real grenade from inventory). Toggles `A3U_tacticalAI_buildingClear` / `A3U_tacticalAI_grenades`
+> - Coordinated fire and cover-to-cover movement (#TBD)
+>   - Groups concentrate fire on the highest-priority target (players, MG/AT gunners, leaders), and riflemen advance cover-to-cover instead of beelining. `A3U_tacticalAI_focusFire` / `A3U_tacticalAI_coverAdvance`
+> - Search after losing contact (#TBD)
+>   - A group that loses its target sweeps the last-known position before standing down, instead of instantly forgetting. `A3U_tacticalAI_searchSweep`
+> - Deeper morale model (#TBD)
+>   - Taking casualties (and especially losing the leader) shakes a group's confidence; morale spreads between nearby friendly groups; and a group rallies faster near a living leader. `A3U_tacticalAI_casualtyMorale` / `moraleContagion` / `rally`
+> - Garrison mutual support (#TBD)
+>   - A garrison under attack can pull a single squad from one quiet neighbouring garrison, cooldown-gated and never emptying the donor. `A3U_tacticalAI_mutualSupport`
+> - Crews bail from disabled vehicles (#TBD)
+>   - Enemy crews abandon an immobilised or burning vehicle and fight on as infantry instead of dying inside. `A3U_tacticalAI_crewBail`
+> - Tactical QRF dismount (#TBD)
+>   - Mechanised/armoured QRF debus their infantry at a standoff distance and advance on foot rather than driving onto the objective. `A3U_tacticalAI_qrfStandoff`
+
+
 # 12.4.4
 
 Themed around a full AI pass (performance, realistic behavior under fire, and coordinated squad
