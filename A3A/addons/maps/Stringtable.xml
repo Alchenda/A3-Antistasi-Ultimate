@@ -1206,6 +1206,96 @@
                 <Chinesesimp>Antistasi Ultimate - Republic of Yulakia</Chinesesimp>
                 <Turkish>Antistasi Ultimate - Republic of Yulakia</Turkish>
             </Key>
+            <Key ID="STR_antistasi_mission_info_bornholm_blurb_text">
+                <Original>Whether we wanted it or not, we stepped into a war with occupants and invaders on Bornholm.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_bornholm_mapname_short_text">
+                <Original>Antistasi Ultimate - Bornholm</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_bornholm_mapname_text">
+                <Original>Antistasi Ultimate - Bornholm</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_bornholm_description_text">
+                <Original>Be the Resistance Leader. Fight against a superior enemy in technology, number, assets and vehicles. Use guerrilla tactics in a totally dynamic world, with around 18 sidemissions, everywhere, anytime, anything.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_drakovac_blurb_text">
+                <Original>Whether we wanted it or not, we stepped into a war with occupants and invaders on Drakovac.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_drakovac_mapname_short_text">
+                <Original>Antistasi Ultimate - Drakovac</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_drakovac_mapname_text">
+                <Original>Antistasi Ultimate - Drakovac</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_drakovac_description_text">
+                <Original>Be the Resistance Leader. Fight against a superior enemy in technology, number, assets and vehicles. Use guerrilla tactics in a totally dynamic world, with around 18 sidemissions, everywhere, anytime, anything.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_egl_laghisola_blurb_text">
+                <Original>Whether we wanted it or not, we stepped into a war with occupants and invaders on Laghisola.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_egl_laghisola_mapname_short_text">
+                <Original>Antistasi Ultimate - Laghisola</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_egl_laghisola_mapname_text">
+                <Original>Antistasi Ultimate - Laghisola</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_egl_laghisola_description_text">
+                <Original>Be the Resistance Leader. Fight against a superior enemy in technology, number, assets and vehicles. Use guerrilla tactics in a totally dynamic world, with around 18 sidemissions, everywhere, anytime, anything.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_kunduz_blurb_text">
+                <Original>Whether we wanted it or not, we stepped into a war with occupants and invaders on Kunduz.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_kunduz_mapname_short_text">
+                <Original>Antistasi Ultimate - Kunduz</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_kunduz_mapname_text">
+                <Original>Antistasi Ultimate - Kunduz</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_kunduz_description_text">
+                <Original>Be the Resistance Leader. Fight against a superior enemy in technology, number, assets and vehicles. Use guerrilla tactics in a totally dynamic world, with around 18 sidemissions, everywhere, anytime, anything.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_sara_blurb_text">
+                <Original>Whether we wanted it or not, we stepped into a war with occupants and invaders on Sahrani.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_sara_mapname_short_text">
+                <Original>Antistasi Ultimate - Sahrani</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_sara_mapname_text">
+                <Original>Antistasi Ultimate - Sahrani</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_sara_description_text">
+                <Original>Be the Resistance Leader. Fight against a superior enemy in technology, number, assets and vehicles. Use guerrilla tactics in a totally dynamic world, with around 18 sidemissions, everywhere, anytime, anything.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_anizay_blurb_text">
+                <Original>Whether we wanted it or not, we stepped into a war with occupants and invaders on Anizay.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_anizay_mapname_short_text">
+                <Original>Antistasi Ultimate - Anizay</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_anizay_mapname_text">
+                <Original>Antistasi Ultimate - Anizay</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_anizay_description_text">
+                <Original>Be the Resistance Leader. Fight against a superior enemy in technology, number, assets and vehicles. Use guerrilla tactics in a totally dynamic world, with around 18 sidemissions, everywhere, anytime, anything.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_Tembelan_blurb_text">
+                <Original>Whether we wanted it or not, we stepped into a war with occupants and invaders on Tembelan Island.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_Tembelan_mapname_short_text">
+                <Original>Antistasi Ultimate - Tembelan Island</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_Tembelan_mapname_text">
+                <Original>Antistasi Ultimate - Tembelan Island</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_Tembelan_description_text">
+                <Original>Be the Resistance Leader. Fight against a superior enemy in technology, number, assets and vehicles. Use guerrilla tactics in a totally dynamic world, with around 18 sidemissions, everywhere, anytime, anything.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_Gulfcoast_description_text">
+                <Original>Be the Resistance Leader. Fight against a superior enemy in technology, number, assets and vehicles. Use guerrilla tactics in a totally dynamic world, with around 18 sidemissions, everywhere, anytime, anything.</Original>
+            </Key>
+            <Key ID="STR_antistasi_mission_info_sumava_description_text">
+                <Original>Be the Resistance Leader. Fight against a superior enemy in technology, number, assets and vehicles. Use guerrilla tactics in a totally dynamic world, with around 18 sidemissions, everywhere, anytime, anything.</Original>
+            </Key>
         </Container>
     </Package>
 </Project>
