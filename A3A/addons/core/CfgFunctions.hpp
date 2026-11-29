@@ -62,6 +62,7 @@ class CfgFunctions
             class nightAirStealth {};
             class reactSuppression {};
             class groupConfidence {};
+            class setGroupConfidence {};
             class groundDetection {};
             class fightingWithdrawal {};
             class clearBuilding {};

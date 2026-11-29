@@ -16,9 +16,10 @@ Author: Antistasi Ultimate
     FEEDBACK SAFETY (critical): this is a diffusion step, not a gain stage. We (a) move each group only ONE
     small step per tick (A3U_contagion_rate, kept well below 1), (b) pull toward the AVERAGE of neighbours
     (never a sum), (c) compute every target from a SNAPSHOT of confidences read at the start of the tick so
-    writes within a tick cannot cascade, and (d) clamp to 0..1. Writes to a group owned by a headless
-    client are routed to its owner via remoteExec of setVariable (confidence vars are group-local; no new
-    helper function is introduced). Averaging is strictly contractive: the
+    writes within a tick cannot cascade, and (d) clamp to 0..1. Every write goes through
+    A3A_fnc_setGroupConfidence where the group is LOCAL (routed to the owner for HC-owned groups); that
+    setter also mirrors the value back to the server so this loop's server-side snapshot reflects HC-owned
+    groups' true confidence (decayed by reactSuppression/AIreactOnKill on the HC). Averaging is strictly contractive: the
     spread of the field can only shrink, so it cannot oscillate or blow up. Only groups actually in/near
     combat are affected, so quiet rear groups neither emit nor absorb morale swings.
 
@@ -91,14 +92,13 @@ while {true} do {
             private _new = ((_conf + (_avg - _conf) * _rate) max 0) min 1;
             // Only bother writing on a meaningful change to avoid needless remoteExec traffic.
             if (abs (_new - _conf) > 0.001) then {
+                // Write via the central setter where the group is LOCAL. For a server-local group that is
+                // a direct local call; for an HC-owned group we route the setter to its owner, and the
+                // setter mirrors the value back to the server so our next-tick snapshot stays correct.
                 if (local _g) then {
-                    _g setVariable ["A3A_groupConfidence", _new];
-                    _g setVariable ["A3A_confStamp", time];
+                    [_g, _new, time] call A3A_fnc_setGroupConfidence;
                 } else {
-                    // Group owned by a headless client: route the var writes to its owner. setVariable is
-                    // remoteExec-safe; no bespoke helper function needed. (Non-public var, so no JIP.)
-                    [_g, ["A3A_groupConfidence", _new]] remoteExec ["setVariable", groupOwner _g];
-                    [_g, ["A3A_confStamp", time]] remoteExec ["setVariable", groupOwner _g];
+                    [_g, _new, time] remoteExec ["A3A_fnc_setGroupConfidence", groupOwner _g];
                 };
             };
         };

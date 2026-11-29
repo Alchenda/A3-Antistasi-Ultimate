@@ -108,8 +108,9 @@ if (missionNamespace getVariable ["A3U_tacticalAI_casualtyMorale", true]) then {
         _hit = _hit max (missionNamespace getVariable ["A3U_leaderDeath_confHit", 0.25]);
     };
     private _new = (_conf - _hit) max 0;
-    _group setVariable ["A3A_groupConfidence", _new];
-    _group setVariable ["A3A_confStamp", time];
+    // Write via the central setter so an HC-owned group's casualty-morale hit is mirrored
+    // to the server for the morale contagion loop to read (see A3A_fnc_setGroupConfidence).
+    [_group, _new, time] call A3A_fnc_setGroupConfidence;
 };
 
 if (_group getVariable ["A3A_reactingToKill", false]) exitWith {};      // don't spam this loop

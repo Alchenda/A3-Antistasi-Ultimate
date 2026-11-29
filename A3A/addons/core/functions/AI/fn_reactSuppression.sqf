@@ -61,8 +61,9 @@ if (((leader _grp) getVariable ["unitPrefix", ""]) in ["SF", "elite"]) then {
 };
 
 _conf = (_conf - _decay) max 0;
-_grp setVariable ["A3A_groupConfidence", _conf];
-_grp setVariable ["A3A_confStamp", time];
+// Write via the central setter so an HC-owned group's decayed confidence is mirrored to
+// the server for the morale contagion loop to read (see A3A_fnc_setGroupConfidence).
+[_grp, _conf, time] call A3A_fnc_setGroupConfidence;
 
 // Flag the unit as currently suppressed (read by unitGetToCover forced path + restore)
 _unit setVariable ["A3A_suppressed", true];
