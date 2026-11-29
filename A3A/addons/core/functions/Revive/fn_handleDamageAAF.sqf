@@ -95,8 +95,8 @@ if (side _injurer == teamPlayer) then
 	if (_damage > 0) then
 	{
 		private _dmgMult = if (_part == "head" || {_hitPoint == "hithead"})
-			then {missionNamespace getVariable ["A3U_aiHeadshotMultiplier", 2.25]}
-			else {missionNamespace getVariable ["A3U_aiDamageMultiplier", 1.25]};
+			then {missionNamespace getVariable ["A3U_aiHeadshotMultiplier", 3.75]}
+			else {missionNamespace getVariable ["A3U_aiDamageMultiplier", 1.75]};
 		_damage = _damage * _dmgMult;
 	};
 

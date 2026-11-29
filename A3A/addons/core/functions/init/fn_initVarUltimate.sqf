@@ -48,8 +48,8 @@ A3U_overrunFleeMax      = 0.6;   // Most a group will rout sooner when outnumber
 // Only affects teamPlayer-caused hits on enemy AI; enemy-on-enemy and the ACE-medical path are untouched.
 Info("Initialising Ultimate: enemy AI lethality variables");
 
-A3U_aiDamageMultiplier   = 1.25;  // Multiplier on player-caused damage to enemy body/limbs. 1 = vanilla.
-A3U_aiHeadshotMultiplier = 2.25;  // Multiplier on player-caused head hits (overrides the body multiplier). 1 = vanilla.
+A3U_aiDamageMultiplier   = 1.75;  // Multiplier on player-caused damage to enemy body/limbs. 1 = vanilla.
+A3U_aiHeadshotMultiplier = 3.75;  // Multiplier on player-caused head hits (overrides the body multiplier). 1 = vanilla.
 
 ////////////////////////////////////////
 //  FRIENDLY AIR MISSILE DECOY        ///
