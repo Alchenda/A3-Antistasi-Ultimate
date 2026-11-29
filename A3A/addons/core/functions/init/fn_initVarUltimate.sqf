@@ -40,6 +40,18 @@ A3U_overrunFleeMin      = -0.3;  // Most a group will "stand and fight" when it 
 A3U_overrunFleeMax      = 0.6;   // Most a group will rout sooner when outnumbered (clamp ceiling).
 
 ////////////////////////////////////////
+//  ENEMY AI WEAPON LETHALITY         ///
+//  (fn_handleDamageAAF)              ///
+////////////////////////////////////////
+// Scales player-caused damage on enemy infantry so firearms feel less "spongy". Applied before the
+// incapacitation/revive logic, so higher values down enemies in fewer hits and finish downed ones faster.
+// Only affects teamPlayer-caused hits on enemy AI; enemy-on-enemy and the ACE-medical path are untouched.
+Info("Initialising Ultimate: enemy AI lethality variables");
+
+A3U_aiDamageMultiplier   = 1.25;  // Multiplier on player-caused damage to enemy body/limbs. 1 = vanilla.
+A3U_aiHeadshotMultiplier = 2.25;  // Multiplier on player-caused head hits (overrides the body multiplier). 1 = vanilla.
+
+////////////////////////////////////////
 //  FRIENDLY AIR MISSILE DECOY        ///
 //  (fn_decoyIncomingMissile)         ///
 ////////////////////////////////////////

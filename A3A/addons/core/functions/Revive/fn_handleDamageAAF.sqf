@@ -90,6 +90,16 @@ private _makeUnconscious =
 
 if (side _injurer == teamPlayer) then
 {
+	// A3U: scale player-caused damage so firearms are more lethal against enemy AI.
+	// Head hits use the headshot multiplier; everything else (body/limbs/overall) uses the body multiplier.
+	if (_damage > 0) then
+	{
+		private _dmgMult = if (_part == "head" || {_hitPoint == "hithead"})
+			then {missionNamespace getVariable ["A3U_aiHeadshotMultiplier", 2.25]}
+			else {missionNamespace getVariable ["A3U_aiDamageMultiplier", 1.25]};
+		_damage = _damage * _dmgMult;
+	};
+
 	if (_part == "") then
 	{
 		if (_damage >= 1) then
