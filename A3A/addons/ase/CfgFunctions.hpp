@@ -70,6 +70,15 @@ class CfgFunctions
             class patrolScale {};
             class baseCritCheck {};
         };
+        class llm
+        {
+            file = QPATHTOFOLDER(functions\llm);
+            class llmInit {};
+            class llmPrompt {};
+            class llmRequest {};
+            class llmCallback {};
+            class llmResolve {};
+        };
         class domains
         {
             file = QPATHTOFOLDER(functions\domains);

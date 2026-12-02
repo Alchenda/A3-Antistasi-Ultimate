@@ -35,6 +35,10 @@ if (!ASE_READY) exitWith {
 private _state = ASE_STATE;
 _lines pushBack format ["schema=%1 world=%2 regions=%3 markers=%4 wStart=%5",
     _state get "schemaVersion", _state get "worldName", count (_state get "regions"), count (_state get "markerRegion"), _state get "wStart"];
+private _llmS = _state getOrDefault ["llm", createHashMap];
+_lines pushBack format ["llm: ready %1 | calls last hour %2 | pending %3 | last decision %4",
+    missionNamespace getVariable ["A3U_ASE_llmReady", "not probed"], count ((_llmS getOrDefault ["calls", []]) select { _x > serverTime - 3600 }),
+    keys (_llmS getOrDefault ["pending", createHashMap]), _llmS getOrDefault ["lastDecision", []]];
 private _fpsS = _state getOrDefault ["fps", [0, createHashMap, 0, 0, 0]];
 _lines pushBack format ["perf: tier %1 (%2) effective fps %3 server %4 HCs %5 | patrol mul %6 | auto-QRF cooldowns %7",
     _fpsS select 2, ["FULL", "REDUCED", "DYNAMIC"] select (_fpsS select 2), (_fpsS select 4) toFixed 1, (_fpsS select 0) toFixed 1,

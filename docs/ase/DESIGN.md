@@ -1,6 +1,6 @@
 # Adaptive Strategy Engine (ASE): Design
 
-Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5), 4 (regional budgets), 5 (stealth, bodies, police sweeps), 6 (domains and doctrine) and 7 (FPS-scaled patrols, auto-QRF) are implemented.** The runtime self-test passes 186/186 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
+Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5), 4 (regional budgets), 5 (stealth, bodies, police sweeps), 6 (domains and doctrine), 7 (FPS-scaled patrols, auto-QRF) and 8 (LLM advisor extension and bridge) are implemented.** The runtime self-test passes 203/203 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
 Branch: `feature/ase`, cut from `feature/ai-audit-implementation` because the fork's 12.4.x AI work lives there.
 
 Paths are relative to `A3A/addons/`. Line numbers are as of commit `a6212ef39`.
@@ -98,8 +98,8 @@ A3A/addons/ase/                       new addon, CfgPatches A3A_ase, requires A3
                fn_onAIVehicle, fn_watchExplosive (vehicle owner)
     perf/      fn_fpsSample (server + HC), fn_fpsReport, fn_perfTierOf, fn_perfUpdate, fn_perfPublish, fn_patrolScale (any machine),
                fn_baseCritCheck (auto-QRF)
-    llm/       fn_llmRequest, fn_llmCallback, fn_llmValidate
-extensions/ase_llm/                   Rust arma-rs crate (Phase 8), built separately
+    llm/       fn_llmInit (probe once), fn_llmPrompt, fn_llmRequest, fn_llmCallback (ExtensionCallback), fn_llmResolve (validate + dispatch)
+extensions/ase_llm/                   Rust arma-rs crate (Phase 8), built separately with build.ps1 (LLM.md)
 ```
 
 - **Function prefix:** `A3U_ASE_fnc_*` (CfgFunctions `class A3U_ASE`). Globals use `A3U_ASE_*`, matching the fork's `A3U_` namespace.
@@ -130,7 +130,7 @@ All state is server-only. "Saved" means it is written under the `A3U_ASE_state` 
 | `activeResponses` | array of `[id, rung, regionId, side, pos, ref, endTime, budgetHold]` | server | **no**: in-flight responses are discarded, as upstream supports are | `A3U_ASE_maxConcurrent` (global) and per region |
 | `fps` | `[serverEMA, hcOwner → [EMA, t], tier, tierSince, effectiveFps]` | server | no | number of HCs |
 | `baseQRF` / `lastCrit` | marker → cooldown end / last auto-QRF decision `[site, reason]` | server | no | number of markers |
-| `llm` | `[pendingId → [regionId, options, default, deadline]], callsThisHour, lastCallPerRegion` | server | no | pending ≤ number of regions |
+| `llm` | hashmap: `pending` id → `[entry, record, options, default]`, `calls` (times in the last hour), `last` region → time, `lastDecision` | server | no | pending ≤ 4 (extension limit) |
 
 ### 4.1 Incident record (event payload)
 As implemented (Phase 2, index 8 added in Phase 6): `[serverTime, type, pos2D, enemySide, severity 0..5, value, regionId, source, origin2D]`. `origin2D` is where the rebel fired from (the killer's position for kills, `[]` otherwise); Air doctrine aims at it. For `INFRA_LOST` the `source` is the captured marker. `value` comes from the type table in `fn_incidentTypes.sqf`, which also holds each type's HEAT base (used from Phase 3) and whether it is town/policing business. `ASE_EVENT_INCIDENT` carries `[record]`.
@@ -393,17 +393,17 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 
 ---
 
-## 8. LLM integration (Phase 8 summary; full detail in LLM.md)
+## 8. LLM integration (as implemented in Phase 8; full detail in LLM.md)
 
-- **Extension:** `extensions/ase_llm`, Rust + `arma-rs`. Its commands:
-  - `request(id, model, timeoutMs, maxTokens, promptJson)` returns `"queued"` immediately. A worker thread does the HTTPS call (`ureq` with rustls) and replies through `ExtensionCallback("ase_llm", "result"|"error", [id, body])`.
-  - `status` and `version`.
-- **Key:** read **by the extension** from the `ASE_OPENROUTER_API_KEY` env var, or from `ase_llm.toml` next to the DLL (server only). The key never passes through SQF, the network or the RPT log.
-- **Prompt:** carries the region summary, the deterministic options (id, rung, cost) and the default id. The required output is `{"choice":"<id>","rank":["<id>",...],"confidence":0..1}`. SQF validates that `choice` is in the option set and affordable *now*. Anything else falls back to the default.
-- **Timeout:** an SQF-side `CBA_fnc_waitAndExecute` deadline as well as the HTTP timeout. A late reply is dropped.
-- **Limits:** one call per region per `A3U_ASE_llmInterval` (10 min), at most `A3U_ASE_llmMaxPerHour` (12), and `max_tokens` 200.
-- **Missing pieces:** `callExtension` on an absent DLL returns `""`, which disables the LLM for the session with one `Warning`.
-- **BattlEye:** the DLL is loaded on the server only. Unsigned DLLs are blocked by the BE *client*, so a listen-server host with BE on won't load it. A dedicated server should be verified (LLM.md).
+- **Extension:** `extensions/ase_llm`, Rust + `arma-rs` 1.13, `ureq` 2 (rustls), `serde_json`. Commands: `version`, `status` (`ok`/`nokey`), and `request [id, model, timeoutMs, maxTokens, promptJson]`, which returns `queued` at once. A worker thread calls OpenRouter and answers through `ExtensionCallback` (`ase_llm`, `result` `[id, choice, confidence, rank]` or `error` `[id, reason]`). At most 4 requests in flight.
+- **Key:** read by the extension only, from `ASE_OPENROUTER_API_KEY`, the file named by `ASE_LLM_CONFIG`, or `ase_llm.toml` in the server's working directory (D-67). It never passes through SQF, a callback, the network to clients or the RPT; error texts are scrubbed of it.
+- **Flow** (`fn_reportIncident` → `fn_llmRequest` → `fn_llmCallback` → `fn_llmResolve`): the planner's default is reserved first; the advisor is asked only when there are at least two legal options among rungs 1-4 (D-68, D-73). The response then waits for the reply or `A3U_ASE_llmTimeout` (8 s).
+- **Prompt** (`fn_llmPrompt`): region, side, HEAT and tier, doctrine levels, region budget, defence pool, the incident and recent ones nearby, the options `{id: "r<rung>", rung, action, cost}` and the default id. The system prompt (in the extension) demands `{"choice","rank","confidence"}`.
+- **Validation** (D-69): the extension checks the JSON schema strictly; SQF accepts the choice only if it is an offered id and still affordable now. A different rung updates the reserved entry (rung, duration, hold) and sets that rung's cooldown (D-72). Anything else dispatches the default and logs the reason. A reply after the timeout is dropped.
+- **Limits:** one call per region per `A3U_ASE_llmInterval` (10 min), `A3U_ASE_llmMaxPerHour` (12), `A3U_ASE_llmMaxTokens` (200).
+- **Missing pieces:** the DLL is probed once, on first use. No DLL (`""`) or no key (`nokey`) turns the advisor off for the session with one `Warning`.
+- **BattlEye and signing:** server-only, unsigned DLL. The BattlEye client blocks it on a listen-server host; a dedicated server should load it (unverified, LLM.md).
+- **Self-test mode** (D-70): with `ASE_LLM_TEST=1` in the server's environment, models `ase-test/...` answer locally, so the whole asynchronous loop is tested without network or key.
 
 ---
 
@@ -439,7 +439,7 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 | 5 | Stealth + police. **Done** (self-test 150/150; in-game checklist pending) | Suppressed kill near no witnesses → no support call; patrol sees body → `BODY_FOUND` |
 | 6 | 5 domains + doctrine effects. **Done** (self-test 170/170; in-game checklist pending) | Each level reachable via snippet; each fallback exercised on a minimal faction |
 | 7 | FPS tiers, patrol scaling, base and roadblock auto-QRF. **Done** (self-test 186/186; in-game checklist pending) | Forced-FPS snippet switches tiers with hysteresis |
-| 8 | Rust extension + SQF bridge | Game playable without the DLL; timeout and invalid-JSON fallbacks |
+| 8 | Rust extension + SQF bridge. **Done** (cargo tests 6/6; self-test 203/203 with the real DLL in test mode; a real OpenRouter call is pending) | Game playable without the DLL; timeout and invalid-JSON fallbacks |
 | 9 | Docs: SETTINGS, TESTING, LLM, final summary | — |
 
 The order is the prompt's order, except that the domains (6) come after stealth and police (5). Two domain effects (COIN L2 sweeps and the explosive detector) reuse Phase 5 machinery.
@@ -518,6 +518,13 @@ The order is the prompt's order, except that the domains (6) come after stealth 
 | D-64 | The auto-QRF is checked 2 s after each loss instead of in a loop | Losses are the only thing that changes either test; the delay lets upstream's remote-executed garrison update and recent-damage entry land first. |
 | D-65 | The auto-QRF is 2 vehicles, aimed at the attacker within 600 m | The design gives no size; 2 matches rung 3 of the ladder. The site itself is the caller, so the spend is charged to its region. |
 | D-66 | Doctrine detachments scale with the patrol multiplier | They are ASE's own extra spawns; under load they shrink like upstream patrols. |
+| D-67 | The key file is `ase_llm.toml` in the server's working directory (or `ASE_LLM_CONFIG`), not next to the DLL | Finding the DLL's own folder needs Windows module APIs; the server folder is server-only, outside every mod, and an explicit path covers custom layouts. |
+| D-68 | The default response is reserved before the advisor is asked, and dispatch waits for the reply at most `A3U_ASE_llmTimeout` | The reservation keeps caps, cooldowns and ledger holds exact while the request is out; a few seconds' delay is acceptable for a strategic choice, and every failure dispatches the default immediately. |
+| D-69 | The answer is validated in two layers: the extension's strict schema, then SQF's option and affordability check | Only short option ids travel back to SQF, so nothing the model writes can reach a command; SQF still owns the decision. |
+| D-70 | The extension has a local test mode (`ASE_LLM_TEST=1` and `ase-test/...` models) | It lets the self-test exercise the real DLL, callback and every fallback without network or key. It needs an environment variable on the server process, so it can't be switched on from the game. |
+| D-71 | At most 4 requests in flight in the extension | Bounds threads and spend if many incidents arrive at once; refused requests fall back at once. |
+| D-72 | A re-chosen rung sets its own cooldown; the default's cooldown stays | Conservative: neither rung can be spammed by alternating choices. |
+| D-73 | The advisor only re-chooses ladder responses (rungs 1-4) with two or more options | The prompt's "strategic tier, low frequency". HQ raids, doctrine effects, police escalation and the auto-QRF stay deterministic. |
 
 ## 12. Maintainer answers (2026-12-01)
 

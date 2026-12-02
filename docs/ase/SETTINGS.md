@@ -120,3 +120,15 @@ The ladder's per-rung thresholds, costs, cooldowns, caps and hold times are fixe
 | `A3U_ASE_baseQRFCooldown` | slider | 15 | 5–60 min | no | Each site calls at most one auto-QRF per this interval. |
 
 Debug only (not a setting): `A3U_ASE_fpsForce = 20;` on the server replaces the FPS sample; `A3U_ASE_fpsForce = nil;` ends it.
+
+## 10. LLM advisor
+
+The advisor itself is the `A3U_ASE_llm` flag in section 2 (default off). The API key is **not** a setting: see `LLM.md`.
+
+| Variable | Type | Default | Range | Restart | Effect |
+|---|---|---|---|---|---|
+| `A3U_ASE_llmModel` | text | `openai/gpt-4o-mini` | any OpenRouter model id | no | The model the server extension asks. |
+| `A3U_ASE_llmTimeout` | slider | 8 | 2–30 s | no | A response waits at most this long for the model, then the deterministic choice is dispatched. |
+| `A3U_ASE_llmInterval` | slider | 10 | 1–120 min | no | Each region asks the model at most once per this interval. |
+| `A3U_ASE_llmMaxPerHour` | slider | 12 | 1–120 | no | Hard limit on model calls per hour. |
+| `A3U_ASE_llmMaxTokens` | slider | 200 | 50–1000 | no | `max_tokens` of each call. |

@@ -202,3 +202,27 @@ _sub = [_cat, "9. Performance and auto-QRF"];
 ["A3U_ASE_baseQRFCooldown", "SLIDER",
     ["Auto-QRF cooldown (min)", "Each base or roadblock calls at most one auto-QRF per this interval."],
     _sub, [5, 60, 15, 0], true, {}, false] call CBA_fnc_addSetting;
+
+// --------------------------------------------------------------------------- LLM advisor (Phase 8)
+// The API key is deliberately NOT a setting (CBA settings reach every client): see docs/ase/LLM.md.
+_sub = [_cat, "10. LLM advisor"];
+
+["A3U_ASE_llmModel", "EDITBOX",
+    ["OpenRouter model", "Model id the ase_llm server extension asks, e.g. openai/gpt-4o-mini."],
+    _sub, "openai/gpt-4o-mini", true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_llmTimeout", "SLIDER",
+    ["Advisor timeout (s)", "The response waits at most this long for the model, then the deterministic choice is dispatched."],
+    _sub, [2, 30, 8, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_llmInterval", "SLIDER",
+    ["Advisor interval per region (min)", "Each region asks the model at most once per this interval."],
+    _sub, [1, 120, 10, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_llmMaxPerHour", "SLIDER",
+    ["Advisor calls per hour", "Hard limit on model calls per hour (cost control)."],
+    _sub, [1, 120, 12, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_llmMaxTokens", "SLIDER",
+    ["Advisor max tokens", "max_tokens of each model call (cost control; the answer is a short JSON object)."],
+    _sub, [50, 1000, 200, 0], true, {}, false] call CBA_fnc_addSetting;

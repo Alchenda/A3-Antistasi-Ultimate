@@ -58,6 +58,7 @@ private _state = createHashMapFromArray [
     ["bodiesLost", 0],
     ["fps", [60, createHashMap, 0, -1e6, 60]],  // [server EMA, HC owner -> [EMA, t], tier, tierSince, effective]
     ["baseQRF", createHashMap],                 // marker -> serverTime the auto-QRF cooldown ends
+    ["llm", createHashMapFromArray [["pending", createHashMap], ["calls", []], ["last", createHashMap]]],   // advisor (not saved)
     ["lastTick", serverTime]
 ];
 

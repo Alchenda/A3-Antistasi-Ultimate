@@ -61,7 +61,8 @@ if (_dispatch && { ASE_FLAG("A3U_ASE_ladder") }) then {
     _plan params ["_rung", "_score", "_reason", "_options"];
     if (_rung > 0) then {
         private _entry = [_record, _rung, (_options select 0) select 1] call A3U_ASE_fnc_reserveResponse;
-        [_entry, _record] spawn A3U_ASE_fnc_dispatch;
+        // the LLM advisor may re-choose among the legal options (Phase 8); otherwise dispatch now
+        if !([_record, _options, _rung, _entry] call A3U_ASE_fnc_llmRequest) then { [_entry, _record] spawn A3U_ASE_fnc_dispatch };
     } else {
         ASE_LOG_3("ASE ladder: %1 -> no response (score %2; %3)",_type,_score toFixed 2,_reason);
     };

@@ -269,3 +269,31 @@ Same setup as Phase 2. The dump's `perf:` line shows the tier, the effective FPS
 | 7.7 | Keep fighting there | No second auto-QRF for 15 min (`cooldown` in the log), and none while another QRF is already coming (`already coming`). |
 | 7.8 | Destroy a roadblock's vehicles and static | The roadblock calls an auto-QRF once its recent damage reaches 60. |
 | 7.9 | Turn `perfPatrols` and `autoQRF` off | Patrol counts as upstream; no auto-QRF lines. |
+
+---
+
+## Phase 8: LLM advisor
+
+### Automated
+- **`cargo test`** in `extensions/ase_llm` (6/6): the answer parser (valid, fenced, invalid shapes, invented or odd ids, bad confidence or rank), the key file reader, key scrubbing, and the commands without a key.
+- **`run_selftest.ps1`**, last result 203/203 PASS (Phases 1-8). The runner copies the built DLL into the test server mod and runs it in test mode.
+  - The prompt lists the options and the default.
+  - Validation: another offered option is taken (rung, hold and duration updated); an option that was not offered, or is no longer affordable, is refused; a timeout gives the default and a later reply is dropped; malformed or unknown callbacks change nothing.
+  - Without a key the advisor declines and the plan is dispatched at once.
+  - The real asynchronous loop through `ExtensionCallback`: a choice is applied in about 0.4 s; an extension error, invalid output, an invented option and no answer (timeout) each give the default.
+  - The per-region interval, the hourly limit, a single option, and the flag off each skip the advisor.
+- **Not covered automatically:** a real OpenRouter call, and a dedicated server with BattlEye on.
+
+### In-game checklist
+Build the DLL (`extensions\ase_llm\build.ps1`) and put `ase_llm_x64.dll` in the server's mod folder. Set the key (LLM.md), turn on `A3U_ASE_llm`, the ladder and debug logging.
+
+| # | Do | Expect |
+|---|---|---|
+| 8.1 | Start without the DLL, advisor on | One `Warning`: `the ase_llm extension is not loaded`; responses as before. |
+| 8.2 | With the DLL, without a key | One `Warning`: `has no API key`; responses as before. |
+| 8.3 | With DLL and key: provoke a response with two options (for example kill two vehicles near an outpost) | `ASE LLM: ase<N> asked for region ...`, then within a few seconds `ASE LLM: ase<N> KILL_VEH in <region> -> r<k> (default r<m>; chosen 0.xx)` or `agrees`, then `ASE response #N: rung k`. |
+| 8.4 | Search the RPT and `%LOCALAPPDATA%\Arma 3` logs for your key | Not found anywhere. |
+| 8.5 | Set the model to a nonexistent id | `error: "http 400 ..."`, the default is dispatched. |
+| 8.6 | Unplug the network (or set `A3U_ASE_llmTimeout` to 2 with a slow model) | `timeout`, the default is dispatched; the game never stalls. |
+| 8.7 | Several incidents in one region within 10 min | Only the first asks; the others dispatch at once. |
+| 8.8 | Dedicated server with BattlEye on | `ASE LLM: extension 0.1.0 ready` in the server RPT (if not, note it in LLM.md). |
