@@ -1043,6 +1043,110 @@ missionNamespace setVariable ["A3U_ASE_doctrinePub", nil, true]; A3U_ASE_doctrin
 missionNamespace setVariable ["A3U_ASE_lockdownMarkers", nil, true]; A3U_ASE_lockdownSent = nil;
 A3U_ASE_ladder = true; A3U_ASE_heat = true; A3U_ASE_budgets = true; A3U_ASE_stealth = true;
 
+// ===================================================================== Phase 7: FPS tiers, patrol scaling, auto-QRF
+A3U_ASE_ladder = false; A3U_ASE_heat = false; A3U_ASE_budgets = false; A3U_ASE_stealth = false; A3U_ASE_domains = false;
+A3U_ASE_perfPatrols = false;     // the live 5 s sampler idles; the tests drive perfUpdate directly
+A3U_ASE_fpsReduced = 35; A3U_ASE_fpsDynamic = 25; A3U_ASE_fpsHyst = 3; A3U_ASE_maxAmbientPatrols = 8;
+private _st7 = A3U_ASE_state;
+
+["T600 perf functions and settings", !isNil "A3U_ASE_fnc_perfUpdate" && { !isNil "A3U_ASE_fnc_baseCritCheck" } && { (missionNamespace getVariable ["A3U_ASE_baseCritLoss", -1]) == 0.4 }] call ASET_fnc_check;
+
+private _tiers = [[40, 0], [31, 0], [33, 0], [37, 1], [39, 1], [21, 1], [23, 1], [27, 2], [29, 2], [10, 0]] apply { _x call A3U_ASE_fnc_perfTierOf };
+format ["perf tiers: %1", _tiers] call ASET_fnc_log;
+["T601 tiers 35 / 25 with hysteresis 3", _tiers isEqualTo [0, 1, 0, 1, 0, 2, 1, 2, 1, 2]] call ASET_fnc_check;
+
+_st7 set ["fps", [60, createHashMap, 0, -1e6, 60]];
+A3U_ASE_patrolMulSent = nil; A3U_ASE_patrolMul = nil;
+ASET_perf = [];
+private _ehP = ["A3U_ASE_perfTier", { ASET_perf pushBack _this }] call CBA_fnc_addEventHandler;
+[20] call A3U_ASE_fnc_perfUpdate;
+["T602 low FPS -> DYNAMIC, multiplier 0.3 published, event", ((_st7 get "fps") select 2) == 2 && { (missionNamespace getVariable ["A3U_ASE_patrolMul", -1]) == 0.3 } && { (ASET_perf select 0) select [0, 2] isEqualTo [0, 2] }] call ASET_fnc_check;
+[60] call A3U_ASE_fnc_perfUpdate;
+private _held = ((_st7 get "fps") select 2);
+(_st7 get "fps") set [3, -1e6];
+[60] call A3U_ASE_fnc_perfUpdate;
+["T603 a tier holds 60 s, then recovers to FULL (multiplier 1)", _held == 2 && { ((_st7 get "fps") select 2) == 0 } && { (missionNamespace getVariable ["A3U_ASE_patrolMul", -1]) == 1 }] call ASET_fnc_check;
+["A3U_ASE_perfTier", _ehP] call CBA_fnc_removeEventHandler;
+
+[30, 99] call A3U_ASE_fnc_fpsReport;
+(_st7 get "fps") set [3, -1e6];
+[60] call A3U_ASE_fnc_perfUpdate;
+["T604 the worst headless client sets the effective FPS (30 -> REDUCED)", ((_st7 get "fps") select 4) == 30 && { ((_st7 get "fps") select 2) == 1 } && { A3U_ASE_patrolMul == 0.6 }] call ASET_fnc_check;
+(((_st7 get "fps") select 1) get 99) set [1, serverTime - 61];
+(_st7 get "fps") set [3, -1e6];
+[60] call A3U_ASE_fnc_perfUpdate;
+["T605 a report older than 60 s is dropped", !(99 in ((_st7 get "fps") select 1)) && { ((_st7 get "fps") select 2) == 0 }] call ASET_fnc_check;
+
+A3U_ASE_perfPatrols = true;
+A3U_ASE_patrolMul = 0.3;
+private _sc = [[4], [10], [0], [1]] apply { _x call A3U_ASE_fnc_patrolScale };
+A3U_ASE_patrolMul = 1;
+private _sc2 = [[12, true], [12, false]] apply { _x call A3U_ASE_fnc_patrolScale };
+A3U_ASE_perfPatrols = false;
+A3U_ASE_patrolMul = 0.3;
+private _sc3 = [[4], [12, true]] apply { _x call A3U_ASE_fnc_patrolScale };
+A3U_ASE_patrolMul = 1; A3U_ASE_patrolMulSent = 1;
+format ["patrol scale: %1 %2 %3", _sc, _sc2, _sc3] call ASET_fnc_log;
+["T606 patrol scaling (x0.3, at least 1, hard cap 8 for road patrols)", _sc isEqualTo [1, 3, 0, 1] && { _sc2 isEqualTo [8, 12] }] call ASET_fnc_check;
+["T607 perfPatrols off: counts unchanged", _sc3 isEqualTo [4, 12]] call ASET_fnc_check;
+
+// auto-QRF decisions
+A3U_ASE_autoQRF = true;
+A3U_ASE_baseQRFCooldown = 15; A3U_ASE_baseCritLoss = 0.4; A3U_ASE_baseCritDamage = 60;
+private _op7 = (outposts select { sidesX getVariable [_x, sideUnknown] == Occupants }) select 0;
+private _p7 = markerPos _op7;
+private _spBefore = spawner getVariable [_op7, 2];
+private _garBefore = +(garrison getVariable [_op7, []]);
+private _lastCrit = { (A3U_ASE_state getOrDefault ["lastCrit", ["", ""]]) select 1 };
+_st7 set ["baseQRF", createHashMap];
+
+[_p7, Occupants, _op7, []] call A3U_ASE_fnc_baseCritCheck;
+["T610 a despawned base never calls", (call _lastCrit) == "not spawned"] call ASET_fnc_check;
+spawner setVariable [_op7, 0];
+// createSupport needs a running campaign: an active TROOPS strike makes every critical check stop
+// at the dedupe step, just before it (the "sent" path is in the in-game checklist)
+private _ssNil = isNil "A3A_supportStrikes"; if (_ssNil) then { A3A_supportStrikes = [] };
+private _strike7 = [Occupants, "TROOPS", _p7, time + 3600, 3600, 100];
+A3A_supportStrikes pushBack _strike7;
+private _full7 = [_op7, true] call A3A_fnc_garrisonSize;
+garrison setVariable [_op7, []];
+[_p7 vectorAdd [50, 0, 0], Occupants, "", []] call A3U_ASE_fnc_baseCritCheck;
+private _r7 = (_st7 get "regions") get ([_op7] call A3U_ASE_fnc_regionOf);
+format ["auto-QRF: full garrison %1 -> %2, baseDamage %3", _full7, call _lastCrit, (_r7 get "baseDamage") getOrDefault [_op7, []]] call ASET_fnc_log;
+["T611 empty garrison: the nearest site is critical (lossFrac 1 saved in baseDamage)", (call _lastCrit) == "dedupe" && { (((_r7 get "baseDamage") getOrDefault [_op7, [0]]) select 0) == 1 }] call ASET_fnc_check;
+["T614 an active TROOPS strike nearby -> no second QRF", ((A3U_ASE_state get "lastCrit") select 0) == _op7] call ASET_fnc_check;
+garrison setVariable [_op7, _garBefore];
+private _fullList = []; _fullList resize [_full7 max 1, "B_Soldier_F"];
+garrison setVariable [_op7, _fullList];
+[_p7, Occupants, _op7, []] call A3U_ASE_fnc_baseCritCheck;
+["T612 a full garrison without recent damage is not critical", (call _lastCrit) == "not critical"] call ASET_fnc_check;
+garrison setVariable [_op7, []];
+(_st7 get "baseQRF") set [_op7, serverTime + 600];
+[_p7, Occupants, _op7, []] call A3U_ASE_fnc_baseCritCheck;
+["T613 per-site cooldown", (call _lastCrit) == "cooldown"] call ASET_fnc_check;
+(_st7 get "baseQRF") deleteAt _op7;
+A3A_supportStrikes = A3A_supportStrikes - [_strike7];
+A3U_ASE_budgets = true;
+{ _y set ["budget", [0, 0]] } forEach (_st7 get "regions");
+[_p7, Occupants, _op7, []] call A3U_ASE_fnc_baseCritCheck;
+["T615 an empty region ledger refuses", (call _lastCrit) == "budget"] call ASET_fnc_check;
+A3U_ASE_budgets = false;
+[_p7 vectorAdd [2000, 2000, 0], Occupants, "", []] call A3U_ASE_fnc_baseCritCheck;
+["T616 a loss far from any site has no site", (call _lastCrit) == "no site"] call ASET_fnc_check;
+if (_ssNil) then { A3A_supportStrikes = nil };
+A3U_ASE_autoQRF = false;
+_st7 set ["lastCrit", ["", "untouched"]];
+[_p7, Occupants, _op7, []] call A3U_ASE_fnc_baseCritCheck;
+["T617 autoQRF off: nothing evaluated", (call _lastCrit) == "untouched"] call ASET_fnc_check;
+garrison setVariable [_op7, _garBefore];
+spawner setVariable [_op7, _spBefore];
+(_r7 get "baseDamage") deleteAt _op7;
+_st7 set ["baseQRF", createHashMap];
+
+// restore
+A3U_ASE_ladder = true; A3U_ASE_heat = true; A3U_ASE_budgets = true; A3U_ASE_stealth = true; A3U_ASE_domains = true;
+A3U_ASE_perfPatrols = true; A3U_ASE_autoQRF = true;
+
 // leave the server as upstream again
 call ASET_fnc_reset;
 A3U_ASE_enabled = false;
