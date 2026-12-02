@@ -1,6 +1,6 @@
 # Adaptive Strategy Engine (ASE): Design
 
-Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework) and 2 (incidents and response ladder) are implemented.** The runtime self-test passes 85/85 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
+Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder) and 3 (HEAT, tiers, HQ narrowing, rung 5) are implemented.** The runtime self-test passes 111/111 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
 Branch: `feature/ase`, cut from `feature/ai-audit-implementation` because the fork's 12.4.x AI work lives there.
 
 Paths are relative to `A3A/addons/`. Line numbers are as of commit `a6212ef39`.
@@ -87,10 +87,10 @@ A3A/addons/ase/                       new addon, CfgPatches A3A_ase, requires A3
                fn_raise, fn_onGameLoad, fn_onGameSave, fn_migrate, fn_applySaved, fn_serialize        (debug/: fn_debugDump, fn_debugSet)
     incident/  fn_reportIncident (the single entry point), fn_incidentTypes, fn_onEntityKilled (classifier), fn_onMarkerChange,
                fn_ambushCheck, fn_baseAssaultCheck        (Phase 5/6: fn_isQuietKill, fn_isExplosiveKill)
-    heat/      fn_heatAdd, fn_heatTick, fn_heatTier, fn_hqSearch
+    heat/      fn_heatAdd, fn_heatTick, fn_heatTierOf, fn_heatSetTier, fn_publishLockdown
     budget/    fn_budgetTick, fn_budgetCanAfford, fn_budgetSpend, fn_spendMul
     response/  fn_planResponse (deterministic), fn_reserveResponse, fn_dispatch, fn_rungPolice + fn_policeRoutine (HC),
-               fn_rungQRF (rungs 2-4), fn_rungArea (rung 4)        (Phase 3: rung 5 HQ raid)
+               fn_rungQRF (rungs 2-4), fn_rungArea (rung 4)        fn_rungHQRaid (rung 5)
     stealth/   fn_trackBody, fn_bodyScan, fn_policeSweep
     domains/   fn_domainAdd, fn_domainTick, fn_doctrine, fn_applyAir, fn_applyLogistics, fn_applyBase, fn_applyCOIN, fn_applyAsym
     perf/      fn_fpsSample, fn_fpsReport (HC), fn_perfTier, fn_patrolMul
@@ -140,10 +140,14 @@ Types: `KILL_INF`, `KILL_VEH`, `KILL_AIR`, `KILL_CIV`, `KILL_POLICE`, `QUIET_KIL
 - **Fingerprint:** the save stores the sorted list of region IDs. On load, IDs that no longer exist are dropped and logged, and new IDs start at defaults.
 
 ### 4.3 HEAT
-- `heat = clamp(heat*exp(-ln2*dt/halfLife) + Σ incidentHeat, 0, 100)`.
-- `incidentHeat = base[type] * severity * A3U_ASE_heatGain`.
-- Default half-life is 30 min. Decay happens in the 60 s tick.
-- HEAT complements aggression rather than replacing it. Upstream aggression is untouched. An optional `A3U_ASE_heatFeedsAggression` setting (default **off**) adds a small `addAggression` pulse when a region crosses into tier 3 or above.
+As implemented in Phase 3 (`functions/heat/`):
+
+- **Incident:** `heat += heatBase(type) × sev × A3U_ASE_heatGain`, clamped to 0-100. This is applied in `reportIncident` *before* the response is planned, so a burst of incidents raises the tier the planner sees. The heat bases live in `fn_incidentTypes.sqf`: a soldier kill gives 2, a vehicle 4, an ambush or captured infrastructure 10.
+- **Decay:** in the 60 s tick, `heat *= 2^(-dt / halfLife)`. The half-life is `A3U_ASE_heatHalfLife`, 30 min by default.
+  - `dt` is capped at 120 s, because the upstream tick pauses while no players are on, and that time should not count as decay (D-33).
+- **Relation to aggression:** HEAT complements aggression rather than replacing it, and upstream aggression is untouched. With `A3U_ASE_heatFeedsAggression` on (default **off**), a region *rising* into tier 3 or 4 adds `[side, +5, 45 min]` aggression to the side whose incident caused it.
+- **Persistence:** HEAT is saved. Tiers are not: they are re-derived from the saved HEAT at load.
+- **HEAT flag off:** with `A3U_ASE_heat` off, no HEAT is added or decayed. The planner treats HEAT as 0 and ignores every tier rule, which is exactly the Phase 2 behaviour (D-29).
 
 ### 4.4 Regional budget (D-3)
 The **global defence pool remains the only real money.** Regions are a ledger that *partitions* it:
@@ -197,7 +201,7 @@ As implemented in Phase 2 (`functions/response/`). Costs are multiples of `A3A_b
 | 2 | Light patrol | `createSupport "QRFLAND"` sized to 1 vehicle | 3 | 1 V | 8 min | 2 | 30 min |
 | 3 | Heavy QRF | `createSupport "QRFLAND"` sized to 2 vehicles, falling back to `QRFAIR` | 6 | 2 V | 15 min | 1 | 45 min |
 | 4 | Combined arms | 3-vehicle QRF (as rung 3) plus one AREA support: `MORTAR`, then `ARTILLERY`, then `HOWITZER` | 10 | 3.5 V | 25 min | 1 | 45 min |
-| 5 | HQ raid | Phase 3. Raises `A3A_curHQInfo` to ≥1 and lets `chooseAttack` pick the HQ attack. ASE never spawns it directly (D-6). | — | — | 60 min | 1 global | — |
+| 5 | HQ raid | `fn_rungHQRaid`: sets `A3A_curHQInfo` to 1 so upstream `chooseAttack` may pick the HQ. ASE never spawns it (D-6). Tier 4 only, and additive (5.5, D-30) | 10 | 0 | 60 min | 1 per side | — |
 
 - **Score:** `score = pressure × locMul × (1 + heat/100) × A3U_ASE_responseSensitivity`.
   - `pressure` is Σ `sev × value` over the same side's incidents within 500 m in the last 300 s, including the new one. Several kills escalate; a lone kill rarely does.
@@ -222,17 +226,30 @@ The ambush incident is raised once per cluster. It is debounced per 300 m cell f
 **Explosive kill:** the vehicle's HandleDamage records the last `_projectile`. The kill is explosive if that ammo's `CfgAmmo` `simulation` is `shotMine` or `shotDirectionalBomb`, or if it inherits `MineBase`, `PipeBombBase` or `TimeBombCore`. This is config-based, not classname-based.
 
 ### 5.5 HEAT escalation tiers
-| Tier | HEAT | Behaviour |
+A tier is entered at its threshold and left only when HEAT falls 5 below it (hysteresis, D-28). A change raises `ASE_EVENT_HEATTIER [regionId, old, new]` and, with `A3U_ASE_heatNotify` on, a hint to players on a rise.
+
+| Tier | HEAT | Behaviour (implemented in Phase 3 unless marked) |
 |---|---|---|
-| 0 Routine | <20 | Upstream behaviour only. Ladder at most rung 2. |
-| 1 Alert | 20-40 | Rung minimum is 1 for town incidents. Police sweeps last longer. |
-| 2 Targeted | 40-60 | Search sweeps around the latest incident positions (COIN L2 machinery). The response score gets ×1.25. |
-| 3 Lockdown | 60-80 | Roadblock spawns in the region get one extra group (same code as logistics L3). Undercover checkpoint rolls in the region get +20%: `goUndercover` hook, client-side read of a published per-region tier number, the only client-visible ASE value. |
-| 4 Hunt | ≥80 | HQ discovery is active. Rung 5 becomes available. |
+| 0 Routine | <20 | Ladder at most rung 2 (rungs 3 and 4 refused). |
+| 1 Alert | 20-40 | A town incident always gets at least police: rung 1's score threshold is waived. *Phase 5:* police sweeps last longer. |
+| 2 Targeted | 40-60 | The response score is ×1.25. *Phase 5/6:* search sweeps around recent incidents (COIN L2 machinery). |
+| 3 Lockdown | 60-80 | Undercover checkpoint rolls in the region get +20 points. `A3U_ASE_lockdownMarkers` lists every marker of every Lockdown-or-higher region, and is the only client-visible ASE value. It is broadcast only when it changes, and the `fn_goUndercover` hook reads it (D-32). *Phase 6:* roadblock spawns get one extra group (logistics L3 code). |
+| 4 Hunt | ≥80 | HQ discovery is active and rung 5 becomes legal. |
 
-**HQ narrowing:** each incident attributed to rebels updates `hqSearch[side]`. That record is a weight-accumulated centroid of incident positions, where `weight` decays with HEAT, plus a radius that shrinks as `radius = max(minR, k / sqrt(weight))`.
+**HQ narrowing** (`fn_heatAdd`, `fn_heatTick`, D-31):
+- **Search update:** every incident with heat flag on updates `hqSearch[side]`, a weight-accumulated centroid of incident positions.
+  - Each incident's weight is `w_i = heatBase × sev / 4`.
+  - The radius is `max(A3U_ASE_hqMinRadius, 6000 / sqrt(weight))`. Example: 4 soldier kills give a weight of 2 and a radius of about 4.2 km; a weight of 36 gives 1 km.
+- **Memory:** weights decay at half the HEAT rate, because the enemy remembers longer than it worries. The radius widens again as the weight decays.
+- **Hunt:** each tick, a side gains knowledge when the region holding its search centre is at tier 4 and `Synd_HQ` lies inside its circle.
+  - The gain goes to `A3A_curHQInfoOcc/Inv`, the upstream variable, at `A3U_ASE_hqInfoGain × (1 − dist/radius)` per minute, up to 1.
+  - The default gain is 0.02 per minute: about 50 minutes at the centre of the circle, against upstream's own −0.01 per resource check.
+  - The existing HQ-attack choice (`fn_findAttackTargets`, at ≥ 1), upstream's decay, and its reset on HQ relocation (`fn_relocateHQObjects.sqf`) are all unchanged.
 
-At tier ≥ 4, if `getMarkerPos "Synd_HQ"` lies inside the search circle, ASE adds `A3U_ASE_hqInfoGain × (1 − dist/radius)` to `A3A_curHQInfoOcc/Inv`. That is the upstream variable, so the existing HQ attack logic and its relocation reset (`fn_relocateHQObjects.sqf`) keep working unchanged.
+**Rung 5, HQ raid** (`fn_rungHQRaid`, D-30):
+- **When it is legal:** the region is at tier 4, the score is at least 10, `Synd_HQ` is inside the side's search circle, the side doesn't already know the HQ (`A3A_curHQInfo` < 1), and the side's 60-minute cooldown is over.
+- **What it does:** it sets `A3A_curHQInfo` to 1. Upstream then decides whether and when to attack the HQ, paying from its *attack* pool, so rung 5 costs no defence resources.
+- **It adds, it doesn't replace:** it is applied instantly, the planner runs again, and the normal local response (rungs 1-4) is still dispatched.
 
 ### 5.6 Domain doctrine
 - **Score update:** each domain score is `score_d = score_d*decay + Σ map(type → d)`.
@@ -340,7 +357,7 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 | `core/functions/CREATE/fn_reinforcementsAI.sqf` | Patrol multiplier at l.133; `_forceTier` for Base doctrine |
 | `scrt/Location/fn_location_createPatrols.sqf` | Patrol multiplier |
 | `patcom/functions/Civilian/fn_civilianFiredNearEH.sqf` | `GUNFIRE_TOWN` report (throttled) |
-| `core/functions/Undercover/fn_goUndercover.sqf` | Lockdown checkpoint roll |
+| `core/functions/Undercover/fn_goUndercover.sqf` | Lockdown checkpoint roll: +20 when the base is in `A3U_ASE_lockdownMarkers`, which is never set while ASE is off. **Done, Phase 3.** |
 | `core/functions/Missions/fn_convoy.sqf` | Tag convoy vehicles `A3U_ASE_convoy` (only while ASE is on) so a kill is `CONVOY_HIT`. **Done, Phase 2.** Logistics L1 escort (Phase 6). |
 | `core/functions/init/fn_initVarUltimate.sqf` | Pointer comment only (Q1 = a). **Done, Phase 1.** |
 | `core/functions/init/fn_initExtenderDetection.sqf` | `A3A_ase` added to the first-party ignore list (D-16). **Done, Phase 1.** |
@@ -356,7 +373,7 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 |---|---|---|
 | 1 | Addon skeleton, settings, state, region build, persistence + migration, event bus, debug dump | Build, sqflint, **RPT clean on load** with ASE on and off, save → load round trip |
 | 2 | Incident detection and classification, response ladder (rungs 0-4), dedupe. **Done** (self-test 85/85; in-game checklist pending) | Debug snippets fake incidents; the expected rung is dispatched through upstream functions |
-| 3 | HEAT, tiers, HQ search narrowing | `setHeat 80` snippet → tier 4 → `A3A_curHQInfo` rises only near the HQ |
+| 3 | HEAT, tiers, HQ search narrowing, rung 5. **Done** (self-test 111/111; in-game checklist pending) | `setHeat 80` snippet → tier 4 → `A3A_curHQInfo` rises only near the HQ |
 | 4 | Regional budgets + `spendMul` hook | Capture an airport (debug) → region income drops; drained ledger → smaller upstream spend |
 | 5 | Stealth + police | Suppressed kill near no witnesses → no support call; patrol sees body → `BODY_FOUND` |
 | 6 | 5 domains + doctrine effects | Each level reachable via snippet; each fallback exercised on a minimal faction |
@@ -401,6 +418,13 @@ The order is the prompt's order, except that the domains (6) come after stealth 
 | D-25 | The self-test packs the current source into its own `%TEMP%` mod and never touches `build\` | Found in Phase 2: a running Arma 3 client locks the built PBOs, so `buildAddons.ps1` left a stale `ase.pbo` in place and the test silently ran old code. |
 | D-26 | A failed dispatch frees its slot but keeps the rung's cooldown | Otherwise every following kill would retry a mechanism that just failed (no base, no vehicles), spamming spawn attempts. |
 | D-27 | The response score uses local *pressure* (incidents within 500 m over 300 s), not the single incident | It matches the "threat-proportional" intent: one kill gets police at most, a firefight escalates, and the deterministic score stays testable. |
+| D-28 | HEAT tiers use 5-point hysteresis | The design gave thresholds only. Without hysteresis a region at 59-61 would flap between Targeted and Lockdown, re-broadcasting the lockdown list and spamming tier events. |
+| D-29 | With `A3U_ASE_heat` off, the planner treats HEAT as 0 and ignores all tier rules | Otherwise turning HEAT off would leave every region at tier 0, permanently capping the ladder at rung 2. HEAT off must mean "the Phase 2 ladder", not "a crippled ladder". |
+| D-30 | Rung 5 is instantaneous and additive, costs no defence resources, and needs the HQ inside the side's search circle | It only raises upstream knowledge, and upstream's HQ attack pays from the attack pool. Without the circle test the enemy would "discover" an HQ it has no lead on. |
+| D-31 | HQ search: `w_i = heatBase × sev / 4`, `K = 6000`, weights decay at half the HEAT rate, Hunt is judged on the tier of the region holding the search centre, and the gain only applies while knowledge is below 1 | These are the design's formula with its free constants pinned down. Gaining toward 1 and then stopping leaves upstream's decay and its attack trigger in charge. |
+| D-32 | Lockdown checkpoint strictness ships in Phase 3, as a published marker list read by a `fn_goUndercover` hook. The tier 2 sweeps and the tier 3 extra roadblock group wait for Phases 5 and 6. | The checkpoint roll is HEAT's own effect. Sweeps and roadblock groups reuse COIN and Logistics machinery that does not exist yet, and building it twice would be waste. |
+| D-33 | HEAT decay uses the real tick interval, capped at 120 s | The upstream tick pauses with no players, and a server left empty overnight should not come back with all regions cold. |
+| D-34 | HEAT tier hints are off by default and in English | Off is closest to upstream. Stringtable entries can follow if the maintainer wants the hints on by default. |
 
 ## 12. Maintainer answers (2026-12-01)
 

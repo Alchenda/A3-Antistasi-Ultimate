@@ -6,7 +6,8 @@ FIX_LINE_NUMBERS()
 
     Params: 0 regionId <STRING>, 1 centre position <ARRAY>
     Saved fields:   heat, budget, domains, doctrine, baseDamage
-    Transient:      id, pos, markers, doctrineSince, cooldowns (rebuilt / reset every session)
+    Transient:      id, pos, markers, tier, doctrineSince, cooldowns (rebuilt / reset every session;
+                    tier is re-derived from the saved heat at init)
 */
 
 params ["_id", "_pos"];
@@ -16,6 +17,7 @@ createHashMapFromArray [
     ["pos", _pos],
     ["markers", []],
     ["heat", 0],
+    ["tier", 0],                                // HEAT escalation tier 0..4 (A3U_ASE_fnc_heatTierOf)
     ["budget", [0, 0]],                         // [Occupants, Invaders] regional ledger
     ["domains", [0, 0, 0, 0, 0]],               // ASE_DOM_* scores
     ["doctrine", [0, 0, 0, 0, 0]],              // ASE_DOM_* levels 0..3

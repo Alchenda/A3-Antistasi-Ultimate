@@ -44,10 +44,17 @@ _incidents pushBack _record;
 if (count _incidents > ASE_INCIDENT_CAP) then { _incidents deleteAt 0 };
 
 ASE_LOG_4("ASE incident %1 sev %2 region %3 source %4",_type,_sev toFixed 2,_regionId,_source);
+[_record] call A3U_ASE_fnc_heatAdd;
 [ASE_EVENT_INCIDENT, [_record]] call A3U_ASE_fnc_raise;
 
 if (_dispatch && { ASE_FLAG("A3U_ASE_ladder") }) then {
-    ([_record] call A3U_ASE_fnc_planResponse) params ["_rung", "_score", "_reason"];
+    private _plan = [_record] call A3U_ASE_fnc_planResponse;
+    // Rung 5 (HQ raid) is instantaneous and adds to the local response: apply it, then re-plan.
+    if ((_plan select 0) == 5) then {
+        [_record] call A3U_ASE_fnc_rungHQRaid;
+        _plan = [_record] call A3U_ASE_fnc_planResponse;
+    };
+    _plan params ["_rung", "_score", "_reason"];
     if (_rung > 0) then {
         private _entry = [_record, _rung] call A3U_ASE_fnc_reserveResponse;
         [_entry, _record] spawn A3U_ASE_fnc_dispatch;

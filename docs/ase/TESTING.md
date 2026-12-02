@@ -83,3 +83,43 @@ Enable ASE (it needs a restart) and **Debug logging**. Mission `LogLevel` must b
 | 2.8 | Ladder off: Addon Options → Response ladder off, then repeat 2.3 | Incidents are still logged and nothing is dispatched. |
 | 2.9 | ASE master off (restart) and play normally | No `ASE incident` lines at all. Convoy vehicles have no `A3U_ASE_convoy` variable. |
 | 2.10 | With a headless client: repeat 2.1 and 2.2 | The kill of an HC-owned soldier still logs `ASE incident KILL_INF` on the server. The police routine runs on the HC (its RPT has `ASE police`). No ASE errors on either RPT. |
+
+---
+
+## Phase 3: HEAT, tiers, HQ narrowing, rung 5
+
+### Automated (`run_selftest.ps1`), last result 111/111 PASS (Phases 1-3)
+- Tier thresholds and the 5-point hysteresis.
+- HEAT per incident (`KILL_VEH` sev 2 = +8), and `heatGain` scaling.
+- Tier-rise events 1→2→3.
+- The Lockdown marker list is published on entering tier 3 and withdrawn on leaving it.
+- `debugSet heat` moves the tier at once.
+- Decay: one half-life halves HEAT, and `dt` is capped at 120 s.
+- HQ search: the centroid, the weight and the radius formula, the weighted move, and sides kept separate.
+- Hunt: knowledge rises at about 0.0189 per minute with the HQ 200 m from the centre. It does not rise when the HQ is outside the circle, or below tier 4.
+- Planner:
+  - Tier 0 caps at rung 2 (`heat tier 0 caps at rung 2`).
+  - HEAT off removes the cap.
+  - Tier 2 multiplies the score by 1.25.
+  - At Alert, a 0.06-score town gunfire still gets police.
+- Rung 5:
+  - It is offered first in Hunt with the HQ in the circle, and sets `A3A_curHQInfoOcc` to 1.
+  - Its cooldown, an HQ outside the circle, or an HQ already known all block it.
+- Save/load: HEAT 65 comes back as tier 3 and the lockdown list is republished. The HQ search survives.
+- **Not covered automatically:** the client-side checkpoint roll, the player hint, and an upstream HQ attack actually following rung 5.
+
+### In-game checklist
+As for Phase 2: ASE enabled, debug logging, a scratch save, LOCAL EXEC snippets. `[] remoteExec ["A3U_ASE_fnc_debugDump", 2];` now shows `tier=`, the HQ knowledge, the `hqRaid` cooldown and the lockdown marker count. Region ids come from the dump.
+
+| # | Do | Expect |
+|---|---|---|
+| 3.1 | Kill 3 or 4 enemy soldiers in one area | The region's `heat` rises by about 2 per kill (dump). Within the half-life it decays: about −2% per minute at 30 min. |
+| 3.2 | Tiers. `["heat","<region>",65] call A3U_ASE_fnc_debugSet;` | RPT: `ASE HEAT: region <region> tier Routine -> Lockdown (heat 65.0)`. The dump shows `tier=3` and the lockdown markers rise from 0. |
+| 3.3 | Checkpoint lockdown. With 3.2 active, drive undercover through a roadblock in that region several times, then compare with a Routine region | Detection at roadblocks is noticeably more frequent: the roll is `aggro + tierWar×10 + 20` instead of without the +20. On your client, `A3U_ASE_lockdownMarkers` lists the region's markers (debug console, local). |
+| 3.4 | Tier 0 cap. `["heat","*",0] call A3U_ASE_fnc_debugSet; ["cooldowns","*",0] call A3U_ASE_fnc_debugSet;`, then run snippet 2.4 again | You get `rung 2` and not rung 4, with `rung 4: heat tier 0 caps at rung 2` in the debug log. *Note:* the snippet's own incidents add HEAT before planning, so the first couple of calls are at tier 0 and later ones may already be at a higher tier. |
+| 3.5 | HQ narrowing. Near your HQ, run `for "_i" from 1 to 20 do { ["KILL_VEH", getPosATL player, Occupants, 2, "debug"] call A3U_ASE_fnc_reportIncident };` | The dump's `hqSearch occ` centre is near you, its radius shrinks, and the region reaches Hunt (tier 4). |
+| 3.6 | Hunt gain. After 3.5, wait 2-3 minutes (the 60 s tick) | RPT: `ASE hunt: occ HQ knowledge a -> b`. The dump shows `HQ knowledge occ` rising, and only while `Synd_HQ` is inside the circle. Do 3.5 more than 6 km from the HQ and nothing rises. |
+| 3.7 | Rung 5. Before 3.5, set `A3A_curHQInfoOcc = 0;` (SERVER EXEC) and enable the ladder | One incident in the burst logs `ASE response #N: rung 5 (HQ raid) ... HQ knowledge x -> 1`, alongside a normal rung 2-4 response. Later, upstream may launch an HQ attack (its own timing). Relocating the HQ resets knowledge as before. |
+| 3.8 | Persistence. Set a region to 65 (3.2), save, reload | The region still has `heat≈65` (minus decay) and `tier=3`, and the lockdown list is republished. |
+| 3.9 | HEAT off (Addon Options), then repeat 3.1 | HEAT doesn't change, and the ladder behaves exactly as in Phase 2 (no tier cap). |
+| 3.10 | Notify on: Addon Options → Announce HEAT rises, then repeat 3.2 from 0 | Every player gets a hint: "Enemy security around <place> raised to Lockdown." |

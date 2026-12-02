@@ -65,3 +65,14 @@ ase_regions[] = {
 | `A3U_ASE_ambushQuiet` | slider | 180 | 60–600 s | no | An ambush needs no prior contact within 300 m for this long before the first loss. |
 
 The ladder's per-rung thresholds, costs, cooldowns, caps and hold times are fixed tables (macros `ASE_RUNG_*` in `ase/script_component.hpp`), documented in DESIGN.md 5.3. `A3U_ASE_responseSensitivity` is the single knob for them.
+
+## 5. HEAT
+
+| Variable | Type | Default | Range | Restart | Effect |
+|---|---|---|---|---|---|
+| `A3U_ASE_heatHalfLife` | slider | 30 | 5–180 min | no | Regional HEAT halves after this long without incidents. Time with no players on does not count. |
+| `A3U_ASE_heatGain` | slider | 1 | 0.25–3 | no | Multiplies the HEAT each incident adds. Tier thresholds: Alert 20, Targeted 40, Lockdown 60, Hunt 80. |
+| `A3U_ASE_heatNotify` | checkbox | false | — | no | Hint to players when a region's security tier rises. |
+| `A3U_ASE_heatFeedsAggression` | checkbox | false | — | no | A rise into Lockdown or Hunt adds +5 aggression for 45 min to the side that caused it. |
+| `A3U_ASE_hqInfoGain` | slider | 0.02 | 0–0.1 per min | no | In a Hunt region, the enemy's HQ knowledge (`A3A_curHQInfo`, 1 = the HQ can be attacked) grows by up to this much per minute while the HQ is inside the search circle. 0 disables discovery but keeps the tiers. |
+| `A3U_ASE_hqMinRadius` | slider | 500 | 250–2000 m | no | The HQ search circle never narrows below this. |

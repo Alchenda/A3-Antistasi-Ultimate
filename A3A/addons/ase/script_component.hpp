@@ -47,13 +47,21 @@
 #define ASE_INCIDENT_CAP 50
 #define ASE_AMBUSHLOG_CAP 40
 
-// Response ladder rungs (DESIGN.md 5.3). Index = rung.
+// Response ladder rungs (DESIGN.md 5.3). Index = rung. Rungs 1-4 are dispatched responses;
+// rung 5 (HQ raid) is instantaneous, map-wide per side and handled separately (fn_rungHQRaid).
 #define ASE_RUNG_MAX 4
-#define ASE_RUNG_COSTMUL [0, 0.25, 1, 2, 3.5]
-#define ASE_RUNG_THRESH [0, 0.8, 3, 6, 10]
-#define ASE_RUNG_COOLDOWN [0, 300, 480, 900, 1500]
-#define ASE_RUNG_REGIONCAP [0, 1, 2, 1, 1]
-#define ASE_RUNG_DURATION [0, 900, 1800, 2700, 2700]
+#define ASE_RUNG_COSTMUL [0, 0.25, 1, 2, 3.5, 0]
+#define ASE_RUNG_THRESH [0, 0.8, 3, 6, 10, 10]
+#define ASE_RUNG_COOLDOWN [0, 300, 480, 900, 1500, 3600]
+#define ASE_RUNG_REGIONCAP [0, 1, 2, 1, 1, 1]
+#define ASE_RUNG_DURATION [0, 900, 1800, 2700, 2700, 0]
+
+// HEAT escalation tiers (DESIGN.md 5.5): entry thresholds for tiers 1..4, and the hysteresis.
+#define ASE_HEAT_TIERS [20, 40, 60, 80]
+#define ASE_HEAT_HYST 5
+#define ASE_TIER_NAMES ["Routine", "Alert", "Targeted", "Lockdown", "Hunt"]
+// HQ search: radius = max(A3U_ASE_hqMinRadius, ASE_HQ_K / sqrt(weight)).
+#define ASE_HQ_K 6000
 
 // Live server state (nil until A3U_ASE_fnc_init has run).
 #define ASE_STATE (missionNamespace getVariable ["A3U_ASE_state", createHashMap])

@@ -17,6 +17,8 @@ FIX_LINE_NUMBERS()
       incidents, bodies, activeResponses   bounded transient buffers (not saved)
       responseCount  running id for activeResponses
       ambushLog / ambushCells / baseHits   incident detector scratch state (not saved)
+      hqRaidAt       HASHMAP "occ"/"inv" -> serverTime when rung 5 is usable again (not saved)
+      lastTick       serverTime of the previous ASE tick (decay dt)
 */
 
 if (!isServer) exitWith { Error("Server-only function miscalled") };
@@ -42,7 +44,9 @@ private _state = createHashMapFromArray [
     ["responseCount", 0],
     ["ambushLog", []],
     ["ambushCells", createHashMap],
-    ["baseHits", createHashMap]
+    ["baseHits", createHashMap],
+    ["hqRaidAt", createHashMap],
+    ["lastTick", serverTime]
 ];
 
 A3U_ASE_state = _state;
@@ -67,6 +71,10 @@ switch (_status) do {
         Error_1("ASE: saved ASE data unusable (%1) - running on defaults; original data preserved in the save but ASE progress this session will NOT be saved",_status);
     };
 };
+
+// HEAT tiers are not saved: re-derive them from the (restored) heat, then publish the lockdown list.
+{ _y set ["tier", [_y get "heat"] call A3U_ASE_fnc_heatTierOf] } forEach _regions;
+if (ASE_FLAG("A3U_ASE_heat")) then { call A3U_ASE_fnc_publishLockdown };
 
 Info_2("ASE initialised in %1 ms (%2 regions)",round ((diag_tickTime - _t0) * 1000),count _regions);
 

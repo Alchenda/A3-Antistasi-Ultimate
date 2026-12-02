@@ -46,7 +46,11 @@ private _done = 0;
     if !(_x in (_state get "regions")) then { Warning_1("ASE debugSet: unknown region %1",_x); continue };
     private _r = (_state get "regions") get _x;
     switch (_field) do {
-        case "heat":       { _r set ["heat", (_value max 0) min 100] };
+        case "heat":       {
+            _r set ["heat", (_value max 0) min 100];
+            // the tier follows at once (normally the incident or the 60 s tick does this)
+            [_x, [_r get "heat", _r getOrDefault ["tier", 0]] call A3U_ASE_fnc_heatTierOf] call A3U_ASE_fnc_heatSetTier;
+        };
         case "budget";
         case "domains";
         case "doctrine":   { _r set [_field, +_value] };

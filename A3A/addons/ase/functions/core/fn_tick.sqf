@@ -6,12 +6,17 @@ FIX_LINE_NUMBERS()
     60 s, paused while no players are connected). No ASE loop owns time apart from this one.
 
     Phase 2: expires finished responses and trims the detector scratch state.
-    Later phases add HEAT decay (3), budget income (4) and domain decay (6) here.
+    Phase 3: HEAT decay, tiers, HQ search decay and the Hunt knowledge gain (A3U_ASE_fnc_heatTick).
+    Later phases add budget income (4) and domain decay (6) here.
 */
 
 if (!ASE_READY) exitWith {};
 private _state = ASE_STATE;
 private _now = serverTime;
+private _dt = _now - (_state getOrDefault ["lastTick", _now - 60]);
+_state set ["lastTick", _now];
+
+[_dt] call A3U_ASE_fnc_heatTick;
 
 // Responses past their end time free their per-region / global slot.
 private _active = _state get "activeResponses";

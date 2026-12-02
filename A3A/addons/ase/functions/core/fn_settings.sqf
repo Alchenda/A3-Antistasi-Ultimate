@@ -75,3 +75,30 @@ _sub = [_cat, "4. Incidents and responses"];
 ["A3U_ASE_ambushQuiet", "SLIDER",
     ["Ambush quiet period (s)", "An ambush needs no prior contact within 300 m for this many seconds before the first loss."],
     _sub, [60, 600, 180, 0], true, {}, false] call CBA_fnc_addSetting;
+
+// --------------------------------------------------------------------------- HEAT (Phase 3)
+_sub = [_cat, "5. HEAT"];
+
+["A3U_ASE_heatHalfLife", "SLIDER",
+    ["HEAT half-life (min)", "Regional HEAT halves after this many minutes without incidents (only while players are on)."],
+    _sub, [5, 180, 30, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_heatGain", "SLIDER",
+    ["HEAT gain", "Multiplies the HEAT every incident adds. Tiers: Alert 20, Targeted 40, Lockdown 60, Hunt 80."],
+    _sub, [0.25, 3, 1, 2], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_heatNotify", "CHECKBOX",
+    ["Announce HEAT rises", "Show players a hint when a region's enemy security tier rises."],
+    _sub, false, true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_heatFeedsAggression", "CHECKBOX",
+    ["HEAT feeds aggression", "A region reaching Lockdown or Hunt adds a small aggression pulse (+5 for 45 min) to the enemy side that caused it."],
+    _sub, false, true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_hqInfoGain", "SLIDER",
+    ["HQ discovery rate (per min)", "In a Hunt region, enemy HQ knowledge grows by up to this much per minute while the rebel HQ is inside the search circle. 1.0 = the enemy may attack the HQ."],
+    _sub, [0, 0.1, 0.02, 3], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_hqMinRadius", "SLIDER",
+    ["HQ search minimum radius (m)", "The enemy's HQ search circle never narrows below this radius."],
+    _sub, [250, 2000, 500, 0], true, {}, false] call CBA_fnc_addSetting;

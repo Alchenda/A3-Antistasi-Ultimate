@@ -207,6 +207,8 @@ while {_reason == ""} do
         };
 
         private _aggro = if (_baseSide == Occupants) then {aggressionOccupants + (tierWar * 10)} else {aggressionInvaders + (tierWar * 10)};
+        // ASE hook: regions at HEAT Lockdown or above run stricter checkpoints (+20); list is never set while ASE is off
+        if (_base in (missionNamespace getVariable ["A3U_ASE_lockdownMarkers", []])) then { _aggro = _aggro + 20 };
         if (random 100 < _aggro) exitWith
         {
             private _roadblocks = controlsX select {isOnRoad(getMarkerPos _x)};

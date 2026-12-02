@@ -37,14 +37,17 @@ _lines pushBack format ["schema=%1 world=%2 regions=%3 markers=%4 wStart=%5",
     _state get "schemaVersion", _state get "worldName", count (_state get "regions"), count (_state get "markerRegion"), _state get "wStart"];
 _lines pushBack format ["globalDomains [air log base coin asym]=%1 globalDoctrine=%2", _state get "globalDomains", _state get "globalDoctrine"];
 { _lines pushBack format ["hqSearch %1: centre=%2 radius=%3 weight=%4", _x, _y select 0, round (_y select 1), (_y select 2) toFixed 2] } forEach (_state get "hqSearch");
+_lines pushBack format ["HQ knowledge occ=%1 inv=%2 (1 = HQ attackable) | Synd_HQ at %3 | hqRaid ready at %4 | lockdown markers %5",
+    (missionNamespace getVariable ["A3A_curHQInfoOcc", 0]) toFixed 3, (missionNamespace getVariable ["A3A_curHQInfoInv", 0]) toFixed 3,
+    (markerPos "Synd_HQ") apply { round _x }, _state getOrDefault ["hqRaidAt", createHashMap], count (missionNamespace getVariable ["A3U_ASE_lockdownMarkers", []])];
 
 {
     if (_regionFilter isNotEqualTo "" && { _x isNotEqualTo _regionFilter }) then { continue };
     private _r = _y;
     private _cool = (keys (_r get "cooldowns")) apply { format ["%1:%2s", _x, round (((_r get "cooldowns") get _x) - serverTime) max 0] };
-    _lines pushBack format ["-- region %1 (%2 markers) heat=%3 budget[occ inv]=%4 domains=%5 doctrine=%6 baseDamage=%7 cooldowns=%8",
+    _lines pushBack format ["-- region %1 (%2 markers) heat=%3 tier=%9 budget[occ inv]=%4 domains=%5 doctrine=%6 baseDamage=%7 cooldowns=%8",
         _x, count (_r get "markers"), (_r get "heat") toFixed 1, (_r get "budget") apply { round _x },
-        (_r get "domains") apply { round _x }, _r get "doctrine", count (_r get "baseDamage"), _cool];
+        (_r get "domains") apply { round _x }, _r get "doctrine", count (_r get "baseDamage"), _cool, _r getOrDefault ["tier", 0]];
 } forEach (_state get "regions");
 
 private _inc = _state get "incidents";

@@ -31,6 +31,15 @@ class CfgFunctions
             class ambushCheck {};
             class baseAssaultCheck {};
         };
+        class heat
+        {
+            file = QPATHTOFOLDER(functions\heat);
+            class heatTierOf {};
+            class heatSetTier {};
+            class heatAdd {};
+            class heatTick {};
+            class publishLockdown {};
+        };
         class response
         {
             file = QPATHTOFOLDER(functions\response);
@@ -41,6 +50,7 @@ class CfgFunctions
             class policeRoutine {};
             class rungQRF {};
             class rungArea {};
+            class rungHQRaid {};
         };
         class debug
         {
