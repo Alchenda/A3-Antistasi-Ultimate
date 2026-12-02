@@ -1,0 +1,397 @@
+# Adaptive Strategy Engine (ASE): Design
+
+Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phase 1 (core framework) is implemented.** The runtime self-test passes 49/49 on a local dedicated server. The in-game checklist is in `TESTING.md` and still pending.
+Branch: `feature/ase`, cut from `feature/ai-audit-implementation` because the fork's 12.4.x AI work lives there.
+
+Paths are relative to `A3A/addons/`. Line numbers are as of commit `a6212ef39`.
+
+---
+
+## 1. Recon summary (what exists today)
+
+| Area | Where | Key facts for ASE |
+|---|---|---|
+| Addon layout | `<addon>/{$PBOPREFIX$,config.cpp,script_component.hpp,CfgFunctions.hpp}` | `buildAddons.ps1` packs every folder in `addons/` automatically. Function files are `fn_<name>.sqf`. The CfgFunctions tag decides the prefix: core uses `A3A`, ultimate uses `A3U`. |
+| Init order | `maps/*/initServer.sqf` → `core/functions/init/fn_initServer.sqf` | initVarCommon (which calls initVarUltimate) → initZones → wait for save data → initVarServer → loadServer → `CBA_EVENT_SERVER_INIT_DONE` (l.~320) → loop block (l.~324-335) |
+| CBA settings | `ultimate/functions/cba/fn_settings.sqf`, called at preInit via `A3U_fnc_init` | Style is `["A3U_setting_x","SLIDER",title,["[Antistasi Ultimate]","Gameplay"],[min,max,def,dec],true,{...}] call CBA_fnc_addSetting` |
+| Tunables | `core/functions/init/fn_initVarUltimate.sqf` | About 123 `A3U_*` constants. This is the maintainer's single-file tuning convention. |
+| Event bus | `core/functions/Events/*` and `core/Includes/cba_events.hpp` | Wrappers: `A3A_fnc_addEventHandler` and `triggerLocal/Server/GlobalEvent`. Useful events: `SERVER_MARKER_CHANGE`, `SERVER_ENTITY_POSTMORTEM`, `SERVER_AGGROUPDATE_DONE` (every 60 s), `SERVER_SPAWN_LOCATION` (**local to the spawning machine, often an HC**), `SERVER_GAME_SAVE/LOAD`, `SERVER_GARBAGECLEAN_DONE`, `SERVER_INIT_AI_VEHICLE` |
+| Save | `core/functions/Save/fn_saveLoop.sqf:19-20,594` and `fn_loadServer.sqf:10-27` | **Plugin channel**: `SERVER_GAME_SAVE` passes a hashmap that plugins write tagged keys into. It is stored as `saveDataPlugins`. On load, `SERVER_GAME_LOAD` hands it back. A pre-plugin save yields an empty map. No upstream save code needs editing. |
+| Logging | `core/Includes/LogMacros.inc` | `Error/Warning/Info/Debug/Verbose_N` macros, gated by `LogLevel`. |
+| Aggression | `core/functions/Base/fn_addAggression.sqf` and `fn_aggressionUpdateLoop.sqf` | Global per side. A decaying `[value, rate]` stack produces a 0-100 value and a level 1-5. |
+| Enemy economy | `fn_aggressionUpdateLoop.sqf:57-110` and `fn_addEnemyResources.sqf` | Global attack and defence pools per side, filled once every 60 s. Every spend and refund goes through `A3A_fnc_addEnemyResources`. Income depends on aggression, `tierWar`, player count and whether the side holds an airport. It does **not** depend on regional infrastructure. |
+| Supports and QRF | `core/functions/Supports/fn_requestSupport.sqf`, `fn_createSupport.sqf`, `fn_maxDefenceSpend.sqf` | 18 support types, falling into TARGET, TROOPS and AREA classes. Spend falls off over 1 h and 500 m. Groups have a per-group cooldown `A3A_canCallSupportAt`. There is no hard concurrency cap. |
+| Incident input | `fn_addRecentDamage.sqf` and `fn_getRecentDamage.sqf` | Records short-lived positional damage (about 20 min, 300 m reads). This is the closest existing thing to "local heat". |
+| HQ knowledge | `fn_requestSupport.sqf:34-46`, `fn_resourcecheck.sqf:219-222`, `fn_findAttackTargets.sqf:29` | `A3A_curHQInfoOcc/Inv` runs 0..1 and grows from support calls near the HQ. At ≥1 the HQ becomes a target for `chooseAttack`. |
+| Kill handlers | `fn_enemyUnitKilledEH.sqf` (owner-local, server or HC) and `EntityKilled` at `fn_initServer.sqf:295` → `fn_vehKilledOrCaptured.sqf` (server) | The infantry kill handler always calls `AIreactOnKill`, which triggers support calls, artillery and recent damage. It has the victim, the killer and the victim's `markerX`, but no weapon or projectile. |
+| Suppressor | `core/functions/init/fn_initClient.sqf:207-230` | Muzzle `ItemInfo type == 101` shortens the undercover break distance only. `A3U_suppressorRevealMul` is declared but never used. |
+| Markers | `core/functions/init/fn_prepareMarkerArrays.sqf`, `fn_initZones.sqf:58-74` | `airportsX, milbases, outposts, seaports, factories, resourcesX, controlsX, citiesX`. Owner is `sidesX getVariable m`. **There is no existing region concept.** |
+| Per-map config | `maps/*/mapInfo.hpp`, read through `A3A_fnc_getMapInfo` | Mission config overrides addon config. A new `ase_regions[]` array fits here. |
+| Garrisons | `garrison getVariable m` (class strings that embed the tier), `fn_reinforcementsAI.sqf` (10 min), `scrt/Unit/fn_unit_getTiered.sqf` (already accepts `_forceTier`) | Tier follows the global `tierWar` only. |
+| Patrols | `fn_AAFroadPatrol.sqf` (road, sea or air; cap `3*A3A_balancePlayerScale` at `fn_reinforcementsAI.sqf:133`), `scrt/Location/fn_location_createPatrols.sqf` (off-road base patrols), PATCOM | No FPS feedback anywhere. `diag_fps` is only logged. No dynamic simulation. |
+| HC distribution | `core/functions/Base/fn_scheduler.sqf` | Runs a whole creator function on the least-loaded HC, so the groups it creates are local to that HC. Server code must `remoteExec` to `leader _group`. |
+| Police | Templates `groupPolice*`, `unitPolice*`, `vehiclesPolice` | `createAttackForceLand` already supports `_troopType "Police"` and `"Specops"` (`fn_createAttackVehicle.sqf:47-48`). |
+| Templates | `FactionGet`/`getOrDefault` | A missing key returns nil, so ASE must use `getOrDefault [k, []]`. Support types whose required key is `[]` are skipped (`fn_initSupports.sqf:69`). |
+| GC | `core/functions/Base/fn_garbageCleaner.sqf` | Deletes `allDead` wholesale with no exclusions, then raises `SERVER_GARBAGECLEAN_DONE`. |
+| Extensions | none | No `callExtension` anywhere. Rust `cargo 1.96` is installed on this machine. |
+| Lint | `Tools/sqfvalidator/sqflint.py -d <dir>` | `sqf_validate.py` is a disabled stub. `buildAddons.ps1` packs but **does not compile SQF**. In 12.4.5 a clean build shipped broken SQF, so the RPT log is the real gate. |
+
+---
+
+## 2. Gap matrix
+
+Legend: **E** = exists, **P** = partial, **M** = missing.
+
+| # | Spec bullet | E/P/M | Existing refs | Notes and ASE plan |
+|---|---|---|---|---|
+| 1.0 | 5-domain engine: time-decayed score per domain (per region and global), doctrine shifts on thresholds, hysteresis | M | (aggression's hysteresis at `fn_calculateAggression.sqf:38-77` is the model) | New `domains` module (Phase 6). |
+| 1.1 | Air: aircraft losses and rebel ground strikes → flight doctrine, UAV, SEAD | P | `A3A_airKills` (`fn_addRecentDamage.sqf:21`), SAM weighting (`fn_SUP_SAMAvailable.sqf`), `airspaceControl` | L1 raises flight altitude via an `INIT_AI_VEHICLE` listener. L2 adds a UAV recon support on incidents. L3 runs SEAD (CAS, then AIRSTRIKE, then artillery) against rebel AA. |
+| 1.2 | Logistics: supply-line attacks and factory raids → heavier convoy armor, air escort, reinforced roadblocks | P | `killZones` route avoidance (`fn_findBasesForConvoy.sqf:17`); escort fixed by tier (`Missions/fn_convoy.sqf:117-137`) | L1 adds +1 escort vehicle (convoy mission hook). L2 adds an air escort (`AAFroadPatrol` AIR). L3 adds an extra group at roadblocks on spawn. |
+| 1.3 | Base defense: assault intensity → garrison tier upgrade up to spec ops | P | Tier by global `tierWar` only (`fn_unit_getTiered.sqf`) | The regional doctrine level forces a tier via `_forceTier` on refill and spawn. L3 adds a `groupSpecOpsRandom` squad. |
+| 1.4 | Patrols & COIN: town actions and tension → counter-snipers, search sweeps | P | Search state for QRF groups only (`fn_attackDrillAI.sqf`, `A3U_tacticalAI_searchSweep`) | L1 counter-sniper team (`groupTierSniper`, then `groupTierPatrolSniper`, then none). L2 sweep groups. L3 stricter checkpoint undercover rolls in the region. |
+| 1.5 | Asymmetric: IEDs and ambushes → counter-drone, indirect fire. Concrete ambush heuristic | M | `mineSweep` is player-side only | Explosive-kill detection uses CfgAmmo `simulation`. The ambush heuristic is in §5.4. L1 indirect fire, L2 counter-drone (§5.6), L3 `killZones` injection. |
+| 2.0 | Regional commands derived from markers, optional per-map override | M | — | §4.2. Anchors are airports and milbases with a nearest-anchor assignment. The override is a `mapInfo.hpp` `ase_regions[]`. |
+| 2.1 | Per-region budget, income from airports, factories, bases and seaports it controls; captures reduce income | M | Global pools only | §4.4 regional ledger over the global defence pool. It stays inside the existing economy. |
+| 2.2 | Threat-proportional responses: police → light patrol → heavy QRF → combined arms → HQ raid; each rung has a cost, cooldown and cap | P | `requestSupport` already scales spend by threat and location | §5.3 ladder. Rungs 3-5 call the existing `createSupport`/`requestSupport`/`attackHQ`. |
+| 2.3 | LLM strategic integration (OpenRouter), deterministic fallback | M | No extension exists | Phase 8, `LLM.md`. |
+| 3.0 | HEAT 0-100 per region, configurable decay | M | `recentDamage` is a 300 m, 20 min value. Aggression is global. | §4.3. |
+| 3.1 | Escalation tiers: routine → targeted ambushes → lockdowns → HQ discovery | M | — | §5.5. |
+| 3.2 | HQ discovery narrowing, linked to the existing HQ-knowledge mechanic | P | `A3A_curHQInfoOcc/Inv` | ASE keeps a search centroid and radius per side and **feeds** `A3A_curHQInfo*` (§5.5). It does not replace it. |
+| 3.3 | Persist HEAT, budgets, base casualty state | M | Plugin save channel exists | §6. |
+| 4.1 | Suppressed kills raise no map-wide alert until the body is found. Detection by muzzle and config audibility. | M | Undercover-only suppressor check (`fn_initClient.sqf:218`) | §5.2. The hook gates `AIreactOnKill` and the aggression bump. |
+| 4.2 | Enemies within a configurable radius may still notice | M | — | Notice radius plus a `checkVisibility` test. |
+| 4.3 | Track bodies of undetected kills, capped and integrated with the GC | M | GC deletes `allDead` | Ring buffer capped at `A3U_ASE_bodyCap` (30). Purged on `GARBAGECLEAN_DONE` and on despawn. The GC is not edited (D-12). |
+| 4.4 | Patrol line of sight to a body raises an incident at its position | M | — | Throttled discovery loop (10 s, at most 30 bodies). |
+| 4.5 | Gunfire in civilian areas brings local police first | M | Civilians only panic (`patcom/.../fn_civilianFiredNearEH.sqf`) | Town-gunfire incident; ladder rung 1 is police. |
+| 4.6 | Time-boxed forensic sweep | M | — | §5.7. |
+| 4.7 | Escalate to military on rebels found, casualties or evidence | M | — | §5.7. |
+| 5.1 | Ambient ground, wilderness and air patrol density scales with smoothed server and HC FPS | M | `diag_fps` is only logged (`fn_logPerformance.sqf:34`) | §5.8. "Wilderness" means the existing off-road base patrols (D-9). |
+| 5.2 | Three-tier simulation distance | M | Manual `enableSimulationGlobal` in `fn_distance.sqf` | FULL / REDUCED / DYNAMIC (§5.8). |
+| 5.3 | Hysteresis and hard caps | M | `A3U_maxActiveAISoft` soft cap (off) | §5.8. |
+| 5.4 | Bases and checkpoints at critical damage auto-dispatch a QRF (cooldown, budget) | P | `fn_garrisonMutualSupport.sqf` moves existing squads. Kill-driven `requestSupport` exists. | §5.9. Roadblock units have no `markerX`, so ASE uses `getRecentDamage` at the marker. |
+| 6 | Everything configurable via CBA | P | ~20 A3U CBA settings exist | `SETTINGS.md`. See **Q1**. |
+| X1 | Feature flag per system; all off means upstream behaviour | — | — | §7. |
+| X2 | Debug toggle and server state dump | P | Log macros only | `A3U_ASE_fnc_debugDump` (Phase 1). |
+
+---
+
+## 3. Architecture
+
+```
+A3A/addons/ase/                       new addon, CfgPatches A3A_ase, requires A3A_core + A3A_ultimate
+  config.cpp  CfgFunctions.hpp  CfgEventHandlers.hpp  script_component.hpp  $PBOPREFIX$
+  XEH_preInit.sqf        registers the CBA settings
+  XEH_postInit.sqf       server: init core; HC: start the FPS reporter and SPAWN_LOCATION relay
+  functions/
+    core/      fn_init, fn_state (get/set helpers), fn_regionBuild, fn_regionOf, fn_save, fn_load, fn_migrate, fn_debugDump, fn_log
+    incident/  fn_reportIncident (the single entry point), fn_classify, fn_ambushCheck, fn_isQuietKill, fn_isExplosiveKill
+    heat/      fn_heatAdd, fn_heatTick, fn_heatTier, fn_hqSearch
+    budget/    fn_budgetTick, fn_budgetCanAfford, fn_budgetSpend, fn_spendMul
+    response/  fn_planResponse (deterministic), fn_dispatch, fn_rungPolice, fn_rungPatrol, fn_rungQRF, fn_rungCombined, fn_rungHQRaid
+    stealth/   fn_trackBody, fn_bodyScan, fn_policeSweep
+    domains/   fn_domainAdd, fn_domainTick, fn_doctrine, fn_applyAir, fn_applyLogistics, fn_applyBase, fn_applyCOIN, fn_applyAsym
+    perf/      fn_fpsSample, fn_fpsReport (HC), fn_perfTier, fn_patrolMul
+    llm/       fn_llmRequest, fn_llmCallback, fn_llmValidate
+extensions/ase_llm/                   Rust arma-rs crate (Phase 8), built separately
+```
+
+- **Function prefix:** `A3U_ASE_fnc_*` (CfgFunctions `class A3U_ASE`). Globals use `A3U_ASE_*`, matching the fork's `A3U_` namespace.
+- **State:** a single server-only hashmap `A3U_ASE_state`. It is never `publicVariable`d. Clients only ever receive notifications (hints for HEAT tier changes, behind a setting).
+- **Event bus:** ASE-internal CBA *local* server events: `A3U_ASE_incident`, `A3U_ASE_heatTier`, `A3U_ASE_doctrine`, `A3U_ASE_response`. They are raised with `A3A_fnc_triggerLocalEvent` and subscribed with `A3A_fnc_addEventHandler`. HCs forward to the server with `A3A_fnc_triggerServerEvent`.
+- **Ticks:** only one ASE loop owns time. It subscribes to `CBA_EVENT_SERVER_AGGROUPDATE_DONE`, which already runs every 60 s and pauses when no players are present. The HEAT, budget and domain decay run there. Faster work uses `CBA_fnc_waitAndExecute` chains with explicit periods: the body scan every 10 s and the FPS sample every 5 s. There are no per-frame handlers.
+
+---
+
+## 4. Data model
+
+All state is server-only. "Saved" means it is written under the `A3U_ASE_state` plugin key.
+
+| State | Shape | Owner | Saved? | Bound |
+|---|---|---|---|---|
+| `regions` | hashmap regionId → region hashmap | server | yes (per-region values, §6) | number of anchors (≈4-12) |
+| `markerRegion` | hashmap marker → regionId | server | **no**, rebuilt at init. A fingerprint is saved. | number of markers |
+| region.`heat` | number 0..100 | server | yes | clamped |
+| region.`budget` | `[occ, inv]` numbers | server | yes | capped at `income*cap` |
+| region.`domains` | 5 numbers ≥0 | server | yes | exponential decay, clamped at 100 |
+| region.`doctrine` | 5 ints 0..3 | server | yes | — |
+| region.`baseDamage` | hashmap marker → `[lossFrac, lastTime]` | server | yes, only for unspawned markers. Entries with `lossFrac` ≥ 0.05 are saved. | number of markers |
+| region.`cooldowns` | hashmap rung → serverTime | server | **no**, reset on load (D-7) | 6 |
+| `globalDomains` / `globalDoctrine` | 5 numbers / 5 ints | server | yes | — |
+| `hqSearch` | per side `[centroidXY, radius, weight]` | server | yes | fixed size |
+| `incidents` | ring buffer of `[t, type, pos, sev, regionId]` | server | **no** (D-8) | `A3U_ASE_incidentCap` = 50 |
+| `bodies` | ring buffer of `[body, pos, side, t, deferredAggro]` | server | **no**: bodies are not saved by Antistasi either | `A3U_ASE_bodyCap` = 30 |
+| `activeResponses` | array of `[id, rung, regionId, group/supportName, endTime]` | server | **no**: in-flight responses are discarded, as upstream supports are | `A3U_ASE_maxConcurrent` (global) and per region |
+| `fps` | `[serverEMA, hcMap, tier, tierSince]` | server | no | number of HCs |
+| `llm` | `[pendingId → [regionId, options, default, deadline]], callsThisHour, lastCallPerRegion` | server | no | pending ≤ number of regions |
+
+### 4.1 Incident record (event payload)
+`[type, pos, victimSide, severity 0..1, value, regionId, source, extra]`
+
+Types: `KILL_INF`, `KILL_VEH`, `KILL_AIR`, `KILL_CIV`, `KILL_POLICE`, `QUIET_KILL`, `BODY_FOUND`, `GUNFIRE_TOWN`, `CONVOY_HIT`, `INFRA_LOST` (marker change), `BASE_ASSAULT`, `EXPLOSIVE`, `AMBUSH`, `AIR_STRIKE`.
+
+### 4.2 Region model
+- **Anchors:** every `airportsX` + `milbases` marker. If there are fewer than 2, outposts are added, picking the ones farthest apart, so every map gets at least 2 regions.
+- **Assignment:** every marker in `markersX` and `citiesX` goes to the nearest anchor by 2D distance. Roadblocks created later (`fn_generateRoadblock.sqf`, rebel posts) are looked up lazily with the same rule.
+- **Region ID:** the anchor marker name. Ownership changes do not move boundaries. A captured airport still anchors its region, and the region is then "held by rebels" with zero income.
+- **Override:** optional `ase_regions[] = {{"Name", {"marker1", ...}}, ...};` in `maps/<map>/mapInfo.hpp`, also accepted from the mission `description.ext`. Markers it leaves unassigned fall back to nearest-anchor assignment.
+- **Fingerprint:** the save stores the sorted list of region IDs. On load, IDs that no longer exist are dropped and logged, and new IDs start at defaults.
+
+### 4.3 HEAT
+- `heat = clamp(heat*exp(-ln2*dt/halfLife) + Σ incidentHeat, 0, 100)`.
+- `incidentHeat = base[type] * severity * A3U_ASE_heatGain`.
+- Default half-life is 30 min. Decay happens in the 60 s tick.
+- HEAT complements aggression rather than replacing it. Upstream aggression is untouched. An optional `A3U_ASE_heatFeedsAggression` setting (default **off**) adds a small `addAggression` pulse when a region crosses into tier 3 or above.
+
+### 4.4 Regional budget (D-3)
+The **global defence pool remains the only real money.** Regions are a ledger that *partitions* it:
+
+- **Weights:** a region's weight for a side is `w = Σ weight(marker type)` over the infrastructure markers that side holds in the region. The weights reuse `fn_tierCheck.sqf`: airport 8, milbase 6, seaport 4, factory, resource and outpost 2.
+- **Income:** each 60 s tick, a region's ledger grows by `globalDefIncome_side * w_r / max(1, Wstart_side)`. `globalDefIncome` is measured as the defence-pool delta across the upstream tick, net of the spends observed through the hook. `Wstart_side` is the side's total weight at campaign start, which is saved. Losing infrastructure therefore lowers that region's income, and the sum across regions falls below 100% as rebels advance.
+- **Cap:** a region's ledger is capped at `A3U_ASE_budgetCapMul × its income × 100`, the same shape as upstream `_maxDef`.
+- **Spending:** an ASE response must be affordable in **both** the region ledger and the global pool. It is charged to both: the global pool through the existing `createSupport`/`addEnemyResources` path, and the ledger by ASE.
+- **Upstream hook:** `maxDefenceSpend` gets a one-line multiplier `A3U_ASE_fnc_spendMul`. It returns `linearConversion[0, cap, ledger, 0.5, 1.2]`, or 1.0 when budgets are off. A drained region therefore also dampens the upstream support response. Without this hook the regional ledger could not affect upstream supports, and it would be a second economy.
+
+---
+
+## 5. Event flow and behaviours
+
+### 5.1 Incident to response
+```
+[kill EH / EntityKilled / markerChange / civ FiredNear / body scan / ambush detector]
+        │ (HC → server via triggerServerEvent)
+        ▼
+A3U_ASE_fnc_reportIncident ──► classify (type, severity, value, region)
+        │                     ├─ push to incidents ring buffer
+        │                     ├─ HEAT += f(type, sev)
+        │                     ├─ domain scores += map(type)
+        │                     ├─ hqSearch update
+        │                     └─ ambushCheck / baseDamage update
+        ▼
+planResponse (deterministic) ─► legal, affordable option list + default
+        │                       (optional LLM rank, async; default if late or invalid)
+        ▼
+dispatch(rung) ─► existing functions (createAttackForceLand "Police", createSupport QRFLAND/QRFAIR/MORTAR/CAS, attackHQ)
+        ▼
+activeResponses (+cooldown, +ledger charge) ─► completion: group dead, timeout, or support ended
+```
+
+### 5.2 Stealth: quiet kill (D-4, D-5)
+- **Suppressed kill test:** `fn_isQuietKill` runs on the victim's owner, inside the `enemyUnitKilledEH` hook. The kill counts as suppressed when all of the following hold:
+  1. The killer is a rebel infantry unit, not in a vehicle.
+  2. Reading the killer's current muzzle from `weaponAccessories`, the config `CfgWeapons >> muzzle >> ItemInfo >> AmmoCoef >> audibleFire` is ≤ `A3U_ASE_suppressedAudible` (0.3). The fork's existing `ItemInfo type == 101` check is an accepted fallback when `AmmoCoef` is missing.
+  3. No unit on the victim's side, within `A3U_ASE_noticeRadius` (35 m), has `checkVisibility` > 0.3 to the victim or to the killer. That unit would have seen the kill.
+- **Quiet kill:** the hook skips `AIreactOnKill`, the aggression bump, the city-support change and the captive strip. Garrison bookkeeping, resource accounting and `postmortem` are **not** skipped. The aggression is stored as deferred aggression on a body entry, and a `QUIET_KILL` incident is raised with HEAT ×0.2.
+- **Body scan:** every 10 s, for each tracked body, the scan looks at same-side units within `A3U_ASE_bodySpotRadius` (120 m). If any has `checkVisibility` > 0.3, the scan raises `BODY_FOUND` at the body, applies the deferred aggression, calls `addRecentDamage`, and makes the finder group call support (the upstream `callForSupport`, routed to the group owner). The entry is then removed.
+- **Cleanup:** bodies deleted by the GC, by the despawn queue, or by marker despawn drop out on `isNull` and are counted as "never found".
+
+### 5.3 Response ladder
+| Rung | Name | Mechanism (existing fn) | Default cost / cooldown / cap |
+|---|---|---|---|
+| 0 | Log only | — | 0 / — / — |
+| 1 | Police investigation | `createAttackForceLand [... "Police"]`, 1 vehicle from the nearest police-capable base, plus a forensic sweep | 20 / 5 min / 1 per region |
+| 2 | Light patrol | `createAttackForceLand` with 1 vehicle and `groupsTierSmall` cargo, or `createSupport "QRFLAND"` with low spend | 60 / 8 min / 2 per region |
+| 3 | Heavy QRF | `createSupport "QRFLAND"`, falling back to `QRFAIR` | 150 / 15 min / 1 per region |
+| 4 | Combined arms | Rung 3 plus one AREA support (`MORTAR`, then `ARTILLERY`, then `CAS`) via `createSupport` | 300 / 25 min / 1 per region |
+| 5 | HQ raid | Raises `A3A_curHQInfo` to ≥1 and lets `chooseAttack` pick the HQ attack. ASE never spawns it directly (D-6). | 400 / 60 min / 1 global |
+
+- **Score:** `score = sev × typeValue × locMul(A3A_supportMarkerTypes defenceMul) × (1 + heat/100)`.
+- **Rung choice:** the rung is the highest one whose threshold the score meets that is also affordable, off cooldown and under its cap. If the chosen rung's mechanism fails, ASE steps down one rung.
+- **Dedupe:** rungs 2 and up are skipped when an upstream `TROOPS` strike is already active within 500 m (`A3A_supportStrikes`). This avoids double responses to the same kill.
+- **Global cap:** `A3U_ASE_maxConcurrent` (4).
+
+### 5.4 Ambush heuristic (testable)
+An `AMBUSH` incident fires when **all** of the following hold:
+1. Within a `A3U_ASE_ambushWindow` (60 s) window, there are ≥ `A3U_ASE_ambushMinLosses` (3) enemy infantry casualties, or ≥ 2 vehicle losses, within 200 m of each other.
+2. The victims were **not** garrison units: they have no `markerX`, or they died outside their marker's area. In other words they were convoy, patrol or QRF units in transit.
+3. There was no prior incident within 300 m in the previous `A3U_ASE_ambushQuiet` (180 s). The first shot came without prior contact.
+
+The ambush incident is raised once per cluster. It is debounced per 300 m cell for 5 min.
+
+**Explosive kill:** the vehicle's HandleDamage records the last `_projectile`. The kill is explosive if that ammo's `CfgAmmo` `simulation` is `shotMine` or `shotDirectionalBomb`, or if it inherits `MineBase`, `PipeBombBase` or `TimeBombCore`. This is config-based, not classname-based.
+
+### 5.5 HEAT escalation tiers
+| Tier | HEAT | Behaviour |
+|---|---|---|
+| 0 Routine | <20 | Upstream behaviour only. Ladder at most rung 2. |
+| 1 Alert | 20-40 | Rung minimum is 1 for town incidents. Police sweeps last longer. |
+| 2 Targeted | 40-60 | Search sweeps around the latest incident positions (COIN L2 machinery). The response score gets ×1.25. |
+| 3 Lockdown | 60-80 | Roadblock spawns in the region get one extra group (same code as logistics L3). Undercover checkpoint rolls in the region get +20%: `goUndercover` hook, client-side read of a published per-region tier number, the only client-visible ASE value. |
+| 4 Hunt | ≥80 | HQ discovery is active. Rung 5 becomes available. |
+
+**HQ narrowing:** each incident attributed to rebels updates `hqSearch[side]`. That record is a weight-accumulated centroid of incident positions, where `weight` decays with HEAT, plus a radius that shrinks as `radius = max(minR, k / sqrt(weight))`.
+
+At tier ≥ 4, if `getMarkerPos "Synd_HQ"` lies inside the search circle, ASE adds `A3U_ASE_hqInfoGain × (1 − dist/radius)` to `A3A_curHQInfoOcc/Inv`. That is the upstream variable, so the existing HQ attack logic and its relocation reset (`fn_relocateHQObjects.sqf`) keep working unchanged.
+
+### 5.6 Domain doctrine
+- **Score update:** each domain score is `score_d = score_d*decay + Σ map(type → d)`.
+- **Global score:** each global domain score is a weighted mean of the region scores.
+- **Thresholds:** levels go up at `T = [25, 50, 75]` and come back down at `T − A3U_ASE_doctrineHyst` (10). A region must also have held its level for `A3U_ASE_doctrineMinDwell` (10 min) before it changes again.
+- **Application:** effects are applied event-driven when the relevant spawn happens, not by a loop.
+
+| Domain | Fed by | L1 | L2 | L3 | Fallbacks |
+|---|---|---|---|---|---|
+| Air | `KILL_AIR`, `AIR_STRIKE` | Enemy air `flyInHeight` +50% (on owner) | UAV recon (`createSupport "UAV"`) over incident | SEAD: CAS → AIRSTRIKE → MORTAR on rebel AA positions | No key, so the effect is skipped and logged once |
+| Logistics | `CONVOY_HIT`, `INFRA_LOST` (factory, resource, seaport) | +1 armed escort (`vehiclesLightArmed`, then `vehiclesMilitiaLightArmed`) | Air escort (`AAFroadPatrol` AIR, then skip) | +1 group at region roadblocks on spawn | same |
+| Base | `BASE_ASSAULT`, `INFRA_LOST` (airport, milbase, outpost) | Refill and spawn tier at least military (`_forceTier 1`) | Tier elite (`_forceTier 2`) | +1 `groupSpecOpsRandom` squad at region bases | SF → elite → no change |
+| COIN | `GUNFIRE_TOWN`, `KILL_CIV`, `KILL_POLICE`, HEAT | Counter-sniper pair (`groupTierSniper` → `groupTierPatrolSniper`) on high ground near incidents | Search sweeps | Checkpoint strictness (shared with HEAT tier 3) | → skip |
+| Asymmetric | `EXPLOSIVE`, `AMBUSH` | Indirect fire on the ambush origin (`MORTAR`, then `ARTILLERY`, then `HOWITZER`) | Counter-drone: when rebel UAVs are within 2 km of the region's units, reveal them to groups that have AA (`vehiclesAA`/`staticAA` crews, `groupTierAA`), and spawn one `vehiclesAA` with a patrol near the base | Ambush sites are pushed into the upstream `killZones` | → reveal-only → skip |
+
+### 5.7 Law enforcement (police phase)
+1. **Trigger:** a `GUNFIRE_TOWN` incident. It comes from a hook in `fn_civilianFiredNearEH.sqf` on the civilian's owner, throttled per town to once every 60 s, from a kill inside a city area, or from `KILL_CIV`. It only applies to towns not held by rebels.
+2. Ladder rung 1 spawns police. The fallback order is `groupPoliceOfficers`, then `groupsMilitiaSmall`, then skip straight to rung 2.
+3. **Sweep:** the police group gets `SAD` waypoints around the incident within 150 m. The sweep lasts `A3U_ASE_sweepTime` (6 min), via `remoteExec` to the group owner.
+4. **Evaluation:** every 20 s the server evaluates the sweep. The `knowsAbout` check is done on the group owner and returned (D-10).
+   - **Rebels found** means a police `knowsAbout` above 1.5 on a rebel within 200 m.
+   - **Casualties** means a police unit lost.
+   - **Evidence** is the sum of `BODY_FOUND` and `QUIET_KILL` incidents within 300 m in the last 30 min, plus shell-casing proxies (incident count). It counts once it is ≥ `A3U_ASE_evidenceThreshold`.
+5. **Outcome:** any of the three escalates with a rung 3 response at the same position, plus a HEAT bump. A timeout with nothing found lets the police RTB, and HEAT drops by 5.
+
+### 5.8 FPS-scaled patrols
+- **Samples:** the server takes `diag_fps` every 5 s into an EMA with α = 0.2. Each HC runs the same sampler and reports its EMA every 15 s via `remoteExec` to the server, from the ASE `XEH_postInit` on `!hasInterface && !isServer`.
+- **Effective FPS:** `min(serverEMA, worst HC EMA)`. HC reports older than 60 s are ignored.
+- **Tiers:**
+
+  | Tier | Condition | Patrol multiplier | Simulation |
+  |---|---|---|---|
+  | FULL | ≥ 35 | 1.0 | as upstream |
+  | REDUCED | 25-35 | 0.6 | as upstream |
+  | DYNAMIC | < 25 | 0.3 | Ambient patrols (`AAFroadPatrol`, base `Patrol_Area` groups) get `enableDynamicSimulation true` on the owner. Garrisons are **not** touched; `fn_distance` keeps owning them. |
+
+- **Hysteresis:** ±3 FPS, and a tier must last at least 60 s.
+- **Applied at:** the `AAFpatrols` cap (`fn_reinforcementsAI.sqf:133`), the base patrol count (`fn_location_createPatrols.sqf:27`), and ASE's own spawns.
+- **Hard cap:** `A3U_ASE_maxAmbientPatrols` (8).
+
+### 5.9 Base and roadblock auto-QRF
+- **Critical:** a base is critical when `lossFrac ≥ A3U_ASE_baseCritLoss` (0.4) or `getRecentDamage(300 m) ≥ A3U_ASE_baseCritDamage` (60).
+  - `lossFrac` is `1 − alive garrison / garrisonSize` at spawn time, and it updates on each kill of a unit with that `markerX`.
+  - Structure and static losses are already in `recentDamage` (`vehKilledOrCaptured`).
+  - Roadblocks have no `markerX`, so they use the damage test only.
+- **Dispatch:** `createSupport "QRFLAND"` (then `QRFAIR`) with `callerPos = markerPos`, so upstream spend tracking applies. It is subject to a per-marker cooldown `A3U_ASE_baseQRFCooldown` (15 min), the region ledger, and the TROOPS-strike dedupe in §5.3.
+
+---
+
+## 6. Persistence
+
+- **Channel:** `CBA_EVENT_SERVER_GAME_SAVE` writes `_saveData set ["A3U_ASE_state", <hashmap>]`. On load, `CBA_EVENT_SERVER_GAME_LOAD` stashes the blob, and ASE applies it after region build on `SERVER_INIT_DONE`. Zero upstream save files are touched.
+- **Payload:** `{schemaVersion: 1, aseVersion, worldName, regionIds[], wStart[occ,inv], regions{id → {heat, budget, domains, doctrine, baseDamage}}, globalDomains, globalDoctrine, hqSearch}`.
+- **Migration:** `fn_migrate` behaves as follows:
+  - nil, or a pre-ASE save: defaults.
+  - Older version: step functions `v1→v2→…`.
+  - **Newer or unknown version, or a wrong type:** `Error` log, run on defaults, **and keep the raw blob untouched**. It is written back verbatim on the next save, so a downgrade-then-upgrade does not destroy the newer data (D-11).
+  - Invalid individual fields are reset one by one with a `Warning`.
+- **Discarded:** cooldowns, incidents, bodies, active responses, LLM state and FPS state.
+- **Round-trip test:** in `TESTING.md` (Phase 1). Set known values with debug snippets, save, restart the mission, load, then `call A3U_ASE_fnc_debugDump` and diff. Also load an untouched 12.4.6 save and a hand-crafted `schemaVersion = 99` save.
+
+---
+
+## 7. Feature flags and settings plan
+
+The master flag `A3U_ASE_enabled` and the per-system flags are listed below. With every flag off, the following holds:
+- No ASE event handlers are registered.
+- No loops or ticks start.
+- Every upstream hook collapses to `if (A3U_ASE_x) then {...}`. That is a variable read with no side effects.
+- `spendMul` returns 1.
+
+| Flag | Default (proposed) |
+|---|---|
+| `A3U_ASE_enabled` (master) | **false** until the in-game smoke test passes (D-13) |
+| `_domains`, `_budgets`, `_heat`, `_stealth`, `_police`, `_perfPatrols`, `_autoQRF` | true (only effective while the master flag is on) |
+| `_llm` | false |
+| `_debug` | false |
+
+CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGlobal = true`, except that the API key is **not** a CBA setting (D-14). The full table goes in `SETTINGS.md`. See **Q1** for how this interacts with the `fn_initVarUltimate.sqf` convention.
+
+---
+
+## 8. LLM integration (Phase 8 summary; full detail in LLM.md)
+
+- **Extension:** `extensions/ase_llm`, Rust + `arma-rs`. Its commands:
+  - `request(id, model, timeoutMs, maxTokens, promptJson)` returns `"queued"` immediately. A worker thread does the HTTPS call (`ureq` with rustls) and replies through `ExtensionCallback("ase_llm", "result"|"error", [id, body])`.
+  - `status` and `version`.
+- **Key:** read **by the extension** from the `ASE_OPENROUTER_API_KEY` env var, or from `ase_llm.toml` next to the DLL (server only). The key never passes through SQF, the network or the RPT log.
+- **Prompt:** carries the region summary, the deterministic options (id, rung, cost) and the default id. The required output is `{"choice":"<id>","rank":["<id>",...],"confidence":0..1}`. SQF validates that `choice` is in the option set and affordable *now*. Anything else falls back to the default.
+- **Timeout:** an SQF-side `CBA_fnc_waitAndExecute` deadline as well as the HTTP timeout. A late reply is dropped.
+- **Limits:** one call per region per `A3U_ASE_llmInterval` (10 min), at most `A3U_ASE_llmMaxPerHour` (12), and `max_tokens` 200.
+- **Missing pieces:** `callExtension` on an absent DLL returns `""`, which disables the LLM for the session with one `Warning`.
+- **BattlEye:** the DLL is loaded on the server only. Unsigned DLLs are blocked by the BE *client*, so a listen-server host with BE on won't load it. A dedicated server should be verified (LLM.md).
+
+---
+
+## 9. Upstream files touched (planned hooks, each marked `// ASE hook: <reason>`)
+
+| File | Hook |
+|---|---|
+| `core/functions/EventHandler/fn_enemyUnitKilledEH.sqf` | Quiet-kill gate around `AIreactOnKill` and aggression; incident report |
+| `core/functions/CREATE/fn_vehKilledOrCaptured.sqf` | Incident report (vehicle, air, convoy, explosive) |
+| `core/functions/CREATE/fn_AIVEHinit.sqf` | Record the last projectile in the existing HandleDamage (for explosive detection) |
+| `core/functions/Supports/fn_maxDefenceSpend.sqf` | `spendMul` |
+| `core/functions/CREATE/fn_reinforcementsAI.sqf` | Patrol multiplier at l.133; `_forceTier` for Base doctrine |
+| `scrt/Location/fn_location_createPatrols.sqf` | Patrol multiplier |
+| `patcom/functions/Civilian/fn_civilianFiredNearEH.sqf` | `GUNFIRE_TOWN` report (throttled) |
+| `core/functions/Undercover/fn_goUndercover.sqf` | Lockdown checkpoint roll |
+| `core/functions/Missions/fn_convoy.sqf` | Logistics L1 escort |
+| `core/functions/init/fn_initVarUltimate.sqf` | Pointer comment only (Q1 = a). **Done, Phase 1.** |
+| `core/functions/init/fn_initExtenderDetection.sqf` | `A3A_ase` added to the first-party ignore list (D-16). **Done, Phase 1.** |
+| `How to build.md` | `A3A/addons/ase` added to `clientDirs`. **Done, Phase 1.** |
+
+**Not touched:** save/load, GC, `requestSupport`, `markerChange`. These are observed via events.
+
+---
+
+## 10. Phase plan (revised)
+
+| Phase | Content | Exit gate |
+|---|---|---|
+| 1 | Addon skeleton, settings, state, region build, persistence + migration, event bus, debug dump | Build, sqflint, **RPT clean on load** with ASE on and off, save → load round trip |
+| 2 | Incident detection and classification, response ladder (rungs 0-4), dedupe | Debug snippets fake incidents; the expected rung is dispatched through upstream functions |
+| 3 | HEAT, tiers, HQ search narrowing | `setHeat 80` snippet → tier 4 → `A3A_curHQInfo` rises only near the HQ |
+| 4 | Regional budgets + `spendMul` hook | Capture an airport (debug) → region income drops; drained ledger → smaller upstream spend |
+| 5 | Stealth + police | Suppressed kill near no witnesses → no support call; patrol sees body → `BODY_FOUND` |
+| 6 | 5 domains + doctrine effects | Each level reachable via snippet; each fallback exercised on a minimal faction |
+| 7 | FPS tiers, patrol scaling, base and roadblock auto-QRF | Forced-FPS snippet switches tiers with hysteresis |
+| 8 | Rust extension + SQF bridge | Game playable without the DLL; timeout and invalid-JSON fallbacks |
+| 9 | Docs: SETTINGS, TESTING, LLM, final summary | — |
+
+The order is the prompt's order, except that the domains (6) come after stealth and police (5). Two domain effects (COIN L2 sweeps and the explosive detector) reuse Phase 5 machinery.
+
+**Verification limit:** Arma 3 is installed but I cannot drive it. Each phase therefore ships with debug-console snippets, and the RPT check is yours. Given the 12.4.5 lesson (a clean build with broken SQF), each phase also gets a "load with ASE on and ASE off, grep the RPT for `Error`" gate before the next phase starts.
+
+---
+
+## 11. Decisions log
+
+| ID | Decision | Why |
+|---|---|---|
+| D-1 | New addon `A3A/addons/ase`, prefix `A3U_ASE_fnc_` / `A3U_ASE_*` | Own folder for mergeability, inside the fork's `A3U_` namespace. `buildAddons.ps1` picks it up automatically. |
+| D-2 | Persistence via the existing `saveDataPlugins` channel, one key `A3U_ASE_state` | Upstream's designed extension point. No save or load edits; old saves come back as an empty map. |
+| D-3 | Regional budgets are a ledger that partitions the global defence pool, plus a `spendMul` hook in `maxDefenceSpend` | It is not a second economy. Captured infrastructure lowers regional income, and a drained region dampens upstream responses. |
+| D-4 | Suppressor detection reads `AmmoCoef >> audibleFire` of the muzzle item, with `ItemInfo type 101` as fallback | Config-based, as the spec requires, and consistent with the fork's D1 check |
+| D-5 | A quiet kill skips only the *alerting* side effects. Garrison and resource bookkeeping always run. | Keeps the economy and zone capture correct. |
+| D-6 | Rung 5 (HQ raid) raises HQ knowledge rather than calling `attackHQ` directly | `chooseAttack` owns `bigAttackInProgress` and the attack-resource accounting. Calling it directly would bypass both. |
+| D-7 | Cooldowns are not saved | Cheap, and a reload giving a fresh response window matches upstream supports, which are not saved either. |
+| D-8 | Incident history and tracked bodies are not saved; HQ search and HEAT aggregates are | The bodies themselves aren't saved by Antistasi, and the aggregates carry the meaning. |
+| D-9 | "Wilderness patrols" means the existing off-road base `Patrol_Area` patrols. No new patrol type. | Closest to existing behaviour, and avoids adding AI load in a perf feature. |
+| D-10 | Any `knowsAbout` read for HC-owned groups is evaluated on the group owner and returned | The fork's memory notes a known server-side under-read for HC groups (morale-contagion fix). |
+| D-11 | An unknown or newer schema is preserved verbatim and the game runs on defaults | No crash, and no silent data loss on downgrade. |
+| D-12 | The GC is not edited. Tracked bodies the GC removes are dropped as "never found". | The cap keeps it bounded, and it avoids changing GC semantics or keeping bodies alive. |
+| D-13 | Master flag defaults **off** until the first in-game smoke test passes, then flips on | 12.4.5 shipped a load-breaking SQF error past a clean build. |
+| D-14 | The OpenRouter key is never a CBA setting. It lives in an env var or a server-side TOML read by the extension. | CBA `isGlobal` settings are synchronised to clients. Even server-priority values live in a public namespace and are visible in the client Addon Options. The prompt's fallback clause applies. |
+| D-15 | No `Co-Authored-By` trailers on ASE commits | User CLAUDE.md and the repo's `AI_POLICY.md`. |
+| D-16 | `A3A_ase` goes on the first-party ignore list in `fn_initExtenderDetection.sqf` | Found by the dedicated-server run. A new `A3A_*` addon that requires core is classed as a third-party "extender" without `A3A_compatibility`, which **disables campaign auto-start** and warns admins, even with ASE off. ASE is part of this mod, not an extender. |
+| D-17 | ASE never holds or hands out a reference to plugin save data. It stores and writes deep copies (`ASE_COPY`). | Found by the self-test. `fn_saveLoop` runs `compileFinal` on the plugin hashmap, and a global holding a final hashmap can never be reassigned ("Attempt to override final function"). |
+| D-18 | All nil checks test globals directly or use `in`/`isNil {code}`. ASE never builds an array literal from a possibly undefined local. | Found by the self-test. `[_blob]` with `_blob` undefined raised "Undefined variable in expression" on every new campaign. |
+| D-19 | The runtime self-test lives in `Tools/ase_selftest/`, outside `A3A/addons`, so it is never built into the mod | `sqflint.py` predates hashmaps and misreports every hashmap command, and the bundled HEMTT 0.6 / armake2 cannot preprocess the core includes. The engine is the only trustworthy checker. |
+
+## 12. Maintainer answers (2026-12-01)
+
+- **Q1 = a.** CBA settings are the source of truth, all in `ase/functions/core/fn_settings.sqf`. `fn_initVarUltimate.sqf` carries a pointer comment.
+- **Q2 = yes.** Quiet kills may skip `AIreactOnKill` while `A3U_ASE_stealth` is on.
+- **Q3 = yes.** The master switch defaults off until the first in-game smoke test passes.
+
+### Original questions
+
+- **Q1 (settings home, hard to reverse):** the fork's rule is "all tunables in `fn_initVarUltimate.sqf`", and the prompt asks for CBA settings. Options:
+  - **(a)** CBA settings are the source of truth. They are declared in one file, `ase/XEH_preInit.sqf`, and `fn_initVarUltimate.sqf` gets a pointer comment. *(Recommended: the file is still single-file tuning for ASE, editable in-game, and server-synced.)*
+  - **(b)** Defaults live in `fn_initVarUltimate.sqf` and the CBA settings only override them. This needs a guard, because `initVarUltimate` runs *after* CBA preInit and would otherwise overwrite the CBA values.
+- **Q2 (upstream behaviour override):** the stealth hook suppresses `AIreactOnKill` for quiet kills. That changes upstream kill reaction, but only while `_stealth` is on. Confirm this is acceptable.
+- **Q3 (master default):** confirm D-13, master flag off until the smoke test.
