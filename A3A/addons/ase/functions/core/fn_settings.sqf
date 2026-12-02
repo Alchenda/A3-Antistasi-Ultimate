@@ -102,3 +102,22 @@ _sub = [_cat, "5. HEAT"];
 ["A3U_ASE_hqMinRadius", "SLIDER",
     ["HQ search minimum radius (m)", "The enemy's HQ search circle never narrows below this radius."],
     _sub, [250, 2000, 500, 0], true, {}, false] call CBA_fnc_addSetting;
+
+// --------------------------------------------------------------------------- Regional budgets (Phase 4)
+_sub = [_cat, "6. Regional budgets"];
+
+["A3U_ASE_budgetIncomeMul", "SLIDER",
+    ["Regional income rate", "Multiplies how fast regional ledgers refill from the enemy defence income. Each region's share follows the infrastructure the enemy holds there."],
+    _sub, [0.25, 3, 1, 2], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_budgetCapMul", "SLIDER",
+    ["Regional ledger cap", "A region's ledger is capped at this x its income x 100 (the same shape as the upstream defence pool cap)."],
+    _sub, [0.25, 3, 1, 2], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_budgetMulMin", "SLIDER",
+    ["Drained region spend multiplier", "Upstream support spending near a caller is multiplied by this when the region's ledger is empty (or the enemy holds no infrastructure there)."],
+    _sub, [0.1, 1, 0.5, 2], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_budgetMulMax", "SLIDER",
+    ["Full region spend multiplier", "Upstream support spending near a caller is multiplied by this when the region's ledger is full. A ledger at 70% gives about 1.0 with the defaults."],
+    _sub, [1, 2, 1.2, 2], true, {}, false] call CBA_fnc_addSetting;

@@ -1,6 +1,6 @@
 # Adaptive Strategy Engine (ASE): Design
 
-Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder) and 3 (HEAT, tiers, HQ narrowing, rung 5) are implemented.** The runtime self-test passes 111/111 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
+Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5) and 4 (regional budgets) are implemented.** The runtime self-test passes 130/130 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
 Branch: `feature/ase`, cut from `feature/ai-audit-implementation` because the fork's 12.4.x AI work lives there.
 
 Paths are relative to `A3A/addons/`. Line numbers are as of commit `a6212ef39`.
@@ -88,7 +88,7 @@ A3A/addons/ase/                       new addon, CfgPatches A3A_ase, requires A3
     incident/  fn_reportIncident (the single entry point), fn_incidentTypes, fn_onEntityKilled (classifier), fn_onMarkerChange,
                fn_ambushCheck, fn_baseAssaultCheck        (Phase 5/6: fn_isQuietKill, fn_isExplosiveKill)
     heat/      fn_heatAdd, fn_heatTick, fn_heatTierOf, fn_heatSetTier, fn_publishLockdown
-    budget/    fn_budgetTick, fn_budgetCanAfford, fn_budgetSpend, fn_spendMul
+    budget/    fn_budgetWeights, fn_budgetIncome, fn_budgetTick, fn_budgetSync, fn_budgetAvailable, fn_spendMul
     response/  fn_planResponse (deterministic), fn_reserveResponse, fn_dispatch, fn_rungPolice + fn_policeRoutine (HC),
                fn_rungQRF (rungs 2-4), fn_rungArea (rung 4)        fn_rungHQRaid (rung 5)
     stealth/   fn_trackBody, fn_bodyScan, fn_policeSweep
@@ -114,7 +114,7 @@ All state is server-only. "Saved" means it is written under the `A3U_ASE_state` 
 | `regions` | hashmap regionId → region hashmap | server | yes (per-region values, §6) | number of anchors (≈4-12) |
 | `markerRegion` | hashmap marker → regionId | server | **no**, rebuilt at init. A fingerprint is saved. | number of markers |
 | region.`heat` | number 0..100 | server | yes | clamped |
-| region.`budget` | `[occ, inv]` numbers | server | yes | capped at `income*cap` |
+| region.`budget` | `[occ, inv]` numbers | server | yes | 0 to its cap (4.4). `budgetCap`, `budgetIncome` and `budgetWeight` are transient and recomputed every tick |
 | region.`domains` | 5 numbers ≥0 | server | yes | exponential decay, clamped at 100 |
 | region.`doctrine` | 5 ints 0..3 | server | yes | — |
 | region.`baseDamage` | hashmap marker → `[lossFrac, lastTime]` | server | yes, only for unspawned markers. Entries with `lossFrac` ≥ 0.05 are saved. | number of markers |
@@ -123,7 +123,7 @@ All state is server-only. "Saved" means it is written under the `A3U_ASE_state` 
 | `hqSearch` | per side `[centroidXY, radius, weight]` | server | yes | fixed size |
 | `incidents` | ring buffer of `[t, type, pos, sev, regionId]` | server | **no** (D-8) | `A3U_ASE_incidentCap` = 50 |
 | `bodies` | ring buffer of `[body, pos, side, t, deferredAggro]` | server | **no**: bodies are not saved by Antistasi either | `A3U_ASE_bodyCap` = 30 |
-| `activeResponses` | array of `[id, rung, regionId, group/supportName, endTime]` | server | **no**: in-flight responses are discarded, as upstream supports are | `A3U_ASE_maxConcurrent` (global) and per region |
+| `activeResponses` | array of `[id, rung, regionId, side, pos, ref, endTime, budgetHold]` | server | **no**: in-flight responses are discarded, as upstream supports are | `A3U_ASE_maxConcurrent` (global) and per region |
 | `fps` | `[serverEMA, hcMap, tier, tierSince]` | server | no | number of HCs |
 | `llm` | `[pendingId → [regionId, options, default, deadline]], callsThisHour, lastCallPerRegion` | server | no | pending ≤ number of regions |
 
@@ -150,13 +150,28 @@ As implemented in Phase 3 (`functions/heat/`):
 - **HEAT flag off:** with `A3U_ASE_heat` off, no HEAT is added or decayed. The planner treats HEAT as 0 and ignores every tier rule, which is exactly the Phase 2 behaviour (D-29).
 
 ### 4.4 Regional budget (D-3)
-The **global defence pool remains the only real money.** Regions are a ledger that *partitions* it:
+As implemented in Phase 4 (`functions/budget/`). The **global defence pool remains the only real money.** Each region keeps a ledger per enemy side, which throttles spending in that region but never creates resources.
 
-- **Weights:** a region's weight for a side is `w = Σ weight(marker type)` over the infrastructure markers that side holds in the region. The weights reuse `fn_tierCheck.sqf`: airport 8, milbase 6, seaport 4, factory, resource and outpost 2.
-- **Income:** each 60 s tick, a region's ledger grows by `globalDefIncome_side * w_r / max(1, Wstart_side)`. `globalDefIncome` is measured as the defence-pool delta across the upstream tick, net of the spends observed through the hook. `Wstart_side` is the side's total weight at campaign start, which is saved. Losing infrastructure therefore lowers that region's income, and the sum across regions falls below 100% as rebels advance.
-- **Cap:** a region's ledger is capped at `A3U_ASE_budgetCapMul × its income × 100`, the same shape as upstream `_maxDef`.
-- **Spending:** an ASE response must be affordable in **both** the region ledger and the global pool. It is charged to both: the global pool through the existing `createSupport`/`addEnemyResources` path, and the ledger by ASE.
-- **Upstream hook:** `maxDefenceSpend` gets a one-line multiplier `A3U_ASE_fnc_spendMul`. It returns `linearConversion[0, cap, ledger, 0.5, 1.2]`, or 1.0 when budgets are off. A drained region therefore also dampens the upstream support response. Without this hook the regional ledger could not affect upstream supports, and it would be a second economy.
+- **Weights:** `fn_budgetWeights` gives a region's weight for a side as `w = Σ weight(marker type)` over the infrastructure markers that side holds there. The weights reuse `fn_tierCheck.sqf`: airport 8, military base 6, seaport 4, and factory, resource or outpost 2. Towns and roadblocks count 0.
+- **Campaign start:** `wStart` (saved) is the side's total weight the first time ASE sees the campaign. That is the real start for a new campaign; for an older save it is the moment ASE was first enabled.
+  - At that moment every ledger of the side is set to 70% of its cap, where `spendMul` is about 1.0 (D-39).
+  - `wStart` is set at init even while budgets are off, so it stays a true start value.
+- **Relative share:** `rel = min(2, w × regionCount / wStart)`. A value of 1 means the average region at campaign start (D-36).
+- **Income:** each 60 s tick adds `income_side × rel × A3U_ASE_budgetIncomeMul × dt/60`.
+  - `income_side` is the side's nominal defence income per minute, mirroring the `_resRateDef` lines of upstream `fn_aggressionUpdateLoop` (D-35).
+  - `dt` is capped at 120 s, as for HEAT (D-33).
+- **Cap:** `A3U_ASE_budgetCapMul × income_side × rel × 100`, the same shape as upstream `_maxDef`. The average region can therefore bank about one full upstream defence pool.
+  - A rebel capture lowers the region's `w`, so its income and its cap drop at once. A ledger above the new cap is cut to it.
+- **Charging:** `fn_budgetSync` charges every real defence spend to the ledger of the region holding its caller position. It reads upstream `A3A_supportSpends`, which records every `createSupport` defence spend, the `markerChange` counterattack and ASE police.
+  - Each entry is marked once by appending a 6th element (D-37).
+  - Ledgers floor at 0 (D-38).
+  - Sync runs in the tick, before each plan, and right after each ASE dispatch.
+  - At init, existing entries are marked without being charged.
+- **ASE responses:** a response must be affordable in **both** the global pool and the region ledger, the latter less the holds of reserved but not yet dispatched responses (`fn_budgetAvailable`, D-41). A refused rung reports `region budget`.
+- **Upstream hook:** `fn_maxDefenceSpend` multiplies the ground location spend cap `_maxSpendLoc` by `A3U_ASE_fnc_spendMul [side, callerPos]`.
+  - The multiplier is `linearConversion [0, cap, ledger, A3U_ASE_budgetMulMin (0.5), A3U_ASE_budgetMulMax (1.2), clamped]`. A region with no infrastructure of the side (cap 0) gets the minimum.
+  - It applies to `requestSupport` and the `markerChange` counterattack. The `chooseAttack` defence estimate goes through the same function, so it applies there too.
+  - The anti-air branch is untouched (D-40). The multiplier is exactly 1 while ASE or budgets are off.
 
 ---
 
@@ -353,7 +368,7 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 | `core/functions/EventHandler/fn_enemyUnitKilledEH.sqf` | Quiet-kill gate around `AIreactOnKill` and aggression (Phase 5). Incident reporting does **not** need it (D-20). |
 | ~~`core/functions/CREATE/fn_vehKilledOrCaptured.sqf`~~ | Not needed: vehicle incidents come from ASE's own server `EntityKilled` EH (D-20). |
 | `core/functions/CREATE/fn_AIVEHinit.sqf` | Record the last projectile in the existing HandleDamage (explosive detection, moved to Phase 6, D-24) |
-| `core/functions/Supports/fn_maxDefenceSpend.sqf` | `spendMul` |
+| `core/functions/Supports/fn_maxDefenceSpend.sqf` | `_maxSpendLoc *= A3U_ASE_fnc_spendMul`, ground branch only. Not called at all while the master switch is off. **Done, Phase 4.** |
 | `core/functions/CREATE/fn_reinforcementsAI.sqf` | Patrol multiplier at l.133; `_forceTier` for Base doctrine |
 | `scrt/Location/fn_location_createPatrols.sqf` | Patrol multiplier |
 | `patcom/functions/Civilian/fn_civilianFiredNearEH.sqf` | `GUNFIRE_TOWN` report (throttled) |
@@ -374,7 +389,7 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 | 1 | Addon skeleton, settings, state, region build, persistence + migration, event bus, debug dump | Build, sqflint, **RPT clean on load** with ASE on and off, save → load round trip |
 | 2 | Incident detection and classification, response ladder (rungs 0-4), dedupe. **Done** (self-test 85/85; in-game checklist pending) | Debug snippets fake incidents; the expected rung is dispatched through upstream functions |
 | 3 | HEAT, tiers, HQ search narrowing, rung 5. **Done** (self-test 111/111; in-game checklist pending) | `setHeat 80` snippet → tier 4 → `A3A_curHQInfo` rises only near the HQ |
-| 4 | Regional budgets + `spendMul` hook | Capture an airport (debug) → region income drops; drained ledger → smaller upstream spend |
+| 4 | Regional budgets + `spendMul` hook. **Done** (self-test 130/130; in-game checklist pending) | Capture an airport (debug) → region income drops; drained ledger → smaller upstream spend |
 | 5 | Stealth + police | Suppressed kill near no witnesses → no support call; patrol sees body → `BODY_FOUND` |
 | 6 | 5 domains + doctrine effects | Each level reachable via snippet; each fallback exercised on a minimal faction |
 | 7 | FPS tiers, patrol scaling, base and roadblock auto-QRF | Forced-FPS snippet switches tiers with hysteresis |
@@ -425,6 +440,13 @@ The order is the prompt's order, except that the domains (6) come after stealth 
 | D-32 | Lockdown checkpoint strictness ships in Phase 3, as a published marker list read by a `fn_goUndercover` hook. The tier 2 sweeps and the tier 3 extra roadblock group wait for Phases 5 and 6. | The checkpoint roll is HEAT's own effect. Sweeps and roadblock groups reuse COIN and Logistics machinery that does not exist yet, and building it twice would be waste. |
 | D-33 | HEAT decay uses the real tick interval, capped at 120 s | The upstream tick pauses with no players, and a server left empty overnight should not come back with all regions cold. |
 | D-34 | HEAT tier hints are off by default and in English | Off is closest to upstream. Stringtable entries can follow if the maintainer wants the hints on by default. |
+| D-35 | Regional income mirrors upstream's nominal `_resRateDef`, rather than measuring the pool delta | Measuring "delta net of spends" needs a hook in `addEnemyResources`, and is distorted by the player-count rescale and the pool cap. The mirrored formula is deterministic, needs no hook, and tracks aggression and airport ownership exactly as upstream does. |
+| D-36 | Region shares are normalised to the average region (`w × regionCount / wStart`, at most 2), instead of a strict partition (`w / wStart`) | A strict partition caps every region at its share of the pool. With about 10 regions, no region could ever bank a heavy QRF (220) or combined arms (385) at normal player counts, so the ladder above rung 2 would be dead. The ledger still never creates resources, because the global pool must also pay, so it stays a throttle on the one economy and not a second economy. |
+| D-37 | Spends are read from `A3A_supportSpends` and marked by appending a 6th element | It records every defence spend, upstream and ASE, without a new hook. Upstream reads only the first five elements, and the array is not saved. |
+| D-38 | Ledgers floor at 0 | Upstream supports do not check the ledger, so a large counterattack could otherwise leave a region in debt for hours. The floor keeps the effect a temporary dampening, closest to upstream feel. |
+| D-39 | A side's ledgers start at 70% of their cap | At 70%, `spendMul` is 0.99 with the defaults, so enabling budgets on a running campaign does not suddenly change upstream spending. |
+| D-40 | The `spendMul` hook covers the ground branch only; anti-air spending is unchanged | Upstream already limits anti-air spending globally (30% of max) and per target. The ledger is about regional ground presence. |
+| D-41 | A reserved ASE response holds its planned cost against the ledger until its dispatch has spent | The dispatch is scheduled, so without the hold several incidents in a row could all pass the budget check before the first spend lands. |
 
 ## 12. Maintainer answers (2026-12-01)
 

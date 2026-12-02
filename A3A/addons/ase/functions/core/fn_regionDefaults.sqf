@@ -6,8 +6,9 @@ FIX_LINE_NUMBERS()
 
     Params: 0 regionId <STRING>, 1 centre position <ARRAY>
     Saved fields:   heat, budget, domains, doctrine, baseDamage
-    Transient:      id, pos, markers, tier, doctrineSince, cooldowns (rebuilt / reset every session;
-                    tier is re-derived from the saved heat at init)
+    Transient:      id, pos, markers, tier, doctrineSince, cooldowns, budgetCap, budgetIncome,
+                    budgetWeight (rebuilt / reset every session; tier is re-derived from the saved
+                    heat at init, the budget* fields by A3U_ASE_fnc_budgetTick)
 */
 
 params ["_id", "_pos"];
@@ -19,6 +20,9 @@ createHashMapFromArray [
     ["heat", 0],
     ["tier", 0],                                // HEAT escalation tier 0..4 (A3U_ASE_fnc_heatTierOf)
     ["budget", [0, 0]],                         // [Occupants, Invaders] regional ledger
+    ["budgetCap", [0, 0]],                      // ledger caps (transient)
+    ["budgetIncome", [0, 0]],                   // ledger income per minute (transient)
+    ["budgetWeight", [0, 0]],                   // infrastructure weight held (transient)
     ["domains", [0, 0, 0, 0, 0]],               // ASE_DOM_* scores
     ["doctrine", [0, 0, 0, 0, 0]],              // ASE_DOM_* levels 0..3
     ["doctrineSince", [0, 0, 0, 0, 0]],         // serverTime of last level change (hysteresis dwell)

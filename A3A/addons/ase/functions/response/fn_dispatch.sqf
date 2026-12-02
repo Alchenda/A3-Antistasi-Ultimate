@@ -47,6 +47,10 @@ while { _r >= 1 && { _ref isEqualTo "" } } do {
     };
 };
 
+// The spend is now in A3A_supportSpends: charge it to the ledger and release the hold.
+_entry set [7, 0];
+if (ASE_FLAG("A3U_ASE_budgets")) then { call A3U_ASE_fnc_budgetSync };
+
 private _active = ASE_STATE getOrDefault ["activeResponses", []];
 private _success = _ref isNotEqualTo "";
 if (_success) then {

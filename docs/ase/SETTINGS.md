@@ -76,3 +76,12 @@ The ladder's per-rung thresholds, costs, cooldowns, caps and hold times are fixe
 | `A3U_ASE_heatFeedsAggression` | checkbox | false | — | no | A rise into Lockdown or Hunt adds +5 aggression for 45 min to the side that caused it. |
 | `A3U_ASE_hqInfoGain` | slider | 0.02 | 0–0.1 per min | no | In a Hunt region, the enemy's HQ knowledge (`A3A_curHQInfo`, 1 = the HQ can be attacked) grows by up to this much per minute while the HQ is inside the search circle. 0 disables discovery but keeps the tiers. |
 | `A3U_ASE_hqMinRadius` | slider | 500 | 250–2000 m | no | The HQ search circle never narrows below this. |
+
+## 6. Regional budgets
+
+| Variable | Type | Default | Range | Restart | Effect |
+|---|---|---|---|---|---|
+| `A3U_ASE_budgetIncomeMul` | slider | 1 | 0.25–3 | no | Multiplies how fast regional ledgers refill. The average region refills at the enemy's global defence income rate, and regions holding more or less infrastructure scale with it. |
+| `A3U_ASE_budgetCapMul` | slider | 1 | 0.25–3 | no | A ledger is capped at this × its income × 100. The average region can bank about one full upstream defence pool. |
+| `A3U_ASE_budgetMulMin` | slider | 0.5 | 0.1–1 | no | Multiplier on upstream support spending near a caller whose region ledger is empty, or where the enemy holds no infrastructure. |
+| `A3U_ASE_budgetMulMax` | slider | 1.2 | 1–2 | no | Multiplier on upstream support spending when the region ledger is full. With the defaults, a ledger at 70% gives about 1.0. |

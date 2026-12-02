@@ -123,3 +123,43 @@ As for Phase 2: ASE enabled, debug logging, a scratch save, LOCAL EXEC snippets.
 | 3.8 | Persistence. Set a region to 65 (3.2), save, reload | The region still has `heat≈65` (minus decay) and `tier=3`, and the lockdown list is republished. |
 | 3.9 | HEAT off (Addon Options), then repeat 3.1 | HEAT doesn't change, and the ladder behaves exactly as in Phase 2 (no tier cap). |
 | 3.10 | Notify on: Addon Options → Announce HEAT rises, then repeat 3.2 from 0 | Every player gets a hint: "Enemy security around <place> raised to Lockdown." |
+
+---
+
+## Phase 4: regional budgets
+
+### Automated (`run_selftest.ps1`), last result 130/130 PASS (Phases 1-4)
+- Weights: 8/6/4/2 summed per side, and the nominal income mirroring `aggressionUpdateLoop`.
+- Ledgers:
+  - A fresh start sets `wStart` and puts every ledger at 70% of its cap.
+  - Income × dt, with dt capped at 120 s, and the income multiplier.
+  - Clamping to the cap, and a rebel capture lowering the cap and cutting the ledger.
+- Charging:
+  - A support spend is charged once, to its caller region and the right side.
+  - The ledger floors at 0.
+  - Init marks old spends without charging them.
+- `spendMul`: 0.5 drained, 1.2 full, 0.99 at 70%, the minimum in a region with no infrastructure, and exactly 1 with budgets or the master switch off.
+- **Real `A3A_fnc_maxDefenceSpend`:** drained ×0.5, full ×1.2, and the master switch off gives the unmodified value. The test stands in one support marker, because supports are only set up at campaign start.
+- Planner:
+  - A drained region refuses rungs with `region budget`.
+  - A funded region gets rung 4.
+  - With budgets off, the ledger is ignored.
+  - A reserved response holds its cost until it is released.
+- The tick accrues ledgers, and they freeze with the flag off.
+- Save/load keeps ledgers and `wStart`; init does not cut a loaded ledger.
+- **Not covered automatically:** real upstream supports being smaller in a drained region during play, and ASE dispatch releasing its hold.
+
+### In-game checklist
+Same setup as Phase 2. The dump's region line now shows `budget[occ inv]=[o,i] cap [..] inc/min [..] weight [..]`.
+
+| # | Do | Expect |
+|---|---|---|
+| 4.1 | Start or load a campaign with ASE on, then run the dump | `wStart` is non-zero. Every region where the enemy holds bases has a cap above 0. On a new campaign the RPT has `ASE budgets: campaign start weight ...`. |
+| 4.2 | Wait 2-3 minutes | The ledgers rise by about `inc/min` per minute, up to the cap. |
+| 4.3 | Capture an outpost or airport | On the next tick, that region's `weight`, `inc/min` and `cap` drop: an airport removes 8 of the weight. |
+| 4.4 | Drain a region: `["budget","<region>",[0,0]] call A3U_ASE_fnc_debugSet;`, then provoke an upstream support there by getting spotted and shooting | With debug logging on, the RPT has `ASE spendMul 0.50 ... region <region>`, and the response is visibly smaller or absent compared with 4.5. |
+| 4.5 | Fill it: `["budget","<region>",[100000,0]] call A3U_ASE_fnc_debugSet;` (clamped to the cap on the next tick), then repeat | `spendMul` is about 1.20, and the response is at least as large as upstream's. |
+| 4.6 | Ladder gate: drain a region, then run snippet 2.4 | No ASE response. The debug log has `rung 4: region budget`. |
+| 4.7 | Charging: after any support is sent, run the dump | The caller region's ledger dropped by its cost. The RPT debug log has `ASE budget: spend N charged to region ...`. |
+| 4.8 | Save, reload and dump | The ledgers and `wStart` are unchanged. |
+| 4.9 | Turn budgets off (Addon Options), then repeat 4.4 | No `spendMul` lines appear, the ledgers freeze, and support behaves exactly as upstream. |

@@ -19,6 +19,7 @@ FIX_LINE_NUMBERS()
       ambushLog / ambushCells / baseHits   incident detector scratch state (not saved)
       hqRaidAt       HASHMAP "occ"/"inv" -> serverTime when rung 5 is usable again (not saved)
       lastTick       serverTime of the previous ASE tick (decay dt)
+      activeResponses entry: [id, rung, regionId, side, pos, ref, endTime, budgetHold]
 */
 
 if (!isServer) exitWith { Error("Server-only function miscalled") };
@@ -75,6 +76,11 @@ switch (_status) do {
 // HEAT tiers are not saved: re-derive them from the (restored) heat, then publish the lockdown list.
 { _y set ["tier", [_y get "heat"] call A3U_ASE_fnc_heatTierOf] } forEach _regions;
 if (ASE_FLAG("A3U_ASE_heat")) then { call A3U_ASE_fnc_publishLockdown };
+
+// Regional budgets: set wStart on first sight of the campaign (even with budgets off, so it is the
+// true start weight), compute caps, and mark the support spends made before ASE started as seen.
+[0, false] call A3U_ASE_fnc_budgetTick;
+[true] call A3U_ASE_fnc_budgetSync;
 
 Info_2("ASE initialised in %1 ms (%2 regions)",round ((diag_tickTime - _t0) * 1000),count _regions);
 

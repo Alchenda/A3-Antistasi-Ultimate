@@ -48,15 +48,17 @@ ASE_LOG_4("ASE incident %1 sev %2 region %3 source %4",_type,_sev toFixed 2,_reg
 [ASE_EVENT_INCIDENT, [_record]] call A3U_ASE_fnc_raise;
 
 if (_dispatch && { ASE_FLAG("A3U_ASE_ladder") }) then {
+    // charge spends made since the last tick, so the planner sees the current ledgers
+    if (ASE_FLAG("A3U_ASE_budgets")) then { call A3U_ASE_fnc_budgetSync };
     private _plan = [_record] call A3U_ASE_fnc_planResponse;
     // Rung 5 (HQ raid) is instantaneous and adds to the local response: apply it, then re-plan.
     if ((_plan select 0) == 5) then {
         [_record] call A3U_ASE_fnc_rungHQRaid;
         _plan = [_record] call A3U_ASE_fnc_planResponse;
     };
-    _plan params ["_rung", "_score", "_reason"];
+    _plan params ["_rung", "_score", "_reason", "_options"];
     if (_rung > 0) then {
-        private _entry = [_record, _rung] call A3U_ASE_fnc_reserveResponse;
+        private _entry = [_record, _rung, (_options select 0) select 1] call A3U_ASE_fnc_reserveResponse;
         [_entry, _record] spawn A3U_ASE_fnc_dispatch;
     } else {
         ASE_LOG_3("ASE ladder: %1 -> no response (score %2; %3)",_type,_score toFixed 2,_reason);

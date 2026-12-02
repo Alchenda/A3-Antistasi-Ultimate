@@ -7,11 +7,13 @@ FIX_LINE_NUMBERS()
     rung and appends a placeholder to activeResponses.
 
     Params:  0 _record <ARRAY> incident record   1 _rung <NUMBER>
-    Returns: <ARRAY> the activeResponses entry [id, rung, regionId, side, pos, ref, endTime]
+             2 _cost <NUMBER> optional planned cost, held against the region ledger until the
+               dispatch has spent (A3U_ASE_fnc_budgetAvailable)
+    Returns: <ARRAY> the activeResponses entry [id, rung, regionId, side, pos, ref, endTime, hold]
              (the same array object that is stored, so dispatch can update it in place)
 */
 
-params ["_record", "_rung"];
+params ["_record", "_rung", ["_cost", 0]];
 _record params ["", "_type", "_pos", "_side", "", "", "_regionId"];
 
 private _state = ASE_STATE;
@@ -24,6 +26,6 @@ if ("cooldowns" in _region) then {
     (_region get "cooldowns") set [str _rung, _now + (ASE_RUNG_COOLDOWN select _rung)];
 };
 
-private _entry = [_id, _rung, _regionId, _side, _pos, "", _now + (ASE_RUNG_DURATION select _rung)];
+private _entry = [_id, _rung, _regionId, _side, _pos, "", _now + (ASE_RUNG_DURATION select _rung), _cost max 0];
 (_state get "activeResponses") pushBack _entry;
 _entry

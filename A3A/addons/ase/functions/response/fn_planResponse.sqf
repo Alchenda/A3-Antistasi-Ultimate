@@ -22,7 +22,9 @@ FIX_LINE_NUMBERS()
     A rung is legal when ALL hold:
       score >= ASE_RUNG_THRESH; rung 1 only in a town context with the police flag on;
       region cooldown for that rung elapsed; per-region cap and A3U_ASE_maxConcurrent not hit;
-      the side's defence pool covers the rung cost; for rungs >= 2 no upstream TROOPS strike
+      the side's defence pool covers the rung cost; with A3U_ASE_budgets on, so does the region's
+      ledger minus the holds of reserved responses (A3U_ASE_fnc_budgetAvailable, DESIGN.md 4.4);
+      for rungs >= 2 no upstream TROOPS strike
       of that side is active within 500 m (dedupe with requestSupport/markerChange QRFs).
 
     Params:  0 _record <ARRAY> incident record from A3U_ASE_fnc_reportIncident
@@ -76,6 +78,8 @@ private _active = _state get "activeResponses";
 private _maxConc = missionNamespace getVariable ["A3U_ASE_maxConcurrent", 4];
 private _pool = missionNamespace getVariable [["A3A_resourcesDefenceInv", "A3A_resourcesDefenceOcc"] select (_side == Occupants), 0];
 private _vehCost = missionNamespace getVariable ["A3A_balanceVehicleCost", 110];
+private _budgetOn = ASE_FLAG("A3U_ASE_budgets");
+private _avail = [1e9, [_regionId, _side] call A3U_ASE_fnc_budgetAvailable] select _budgetOn;
 private _cooldowns = _region getOrDefault ["cooldowns", createHashMap];
 private _troopsNear = -1 != (missionNamespace getVariable ["A3A_supportStrikes", []]) findIf {
     _x params ["_sside", "_btype", "_starg", "_endtime"];
@@ -95,6 +99,7 @@ for "_r" from ASE_RUNG_MAX to 1 step -1 do {
         if (count _active >= _maxConc) exitWith { "global cap" };
         if ({ (_x select 1) == _r && { (_x select 2) == _regionId } } count _active >= (ASE_RUNG_REGIONCAP select _r)) exitWith { "region cap" };
         if (_pool < _vehCost * (ASE_RUNG_COSTMUL select _r)) exitWith { "unaffordable" };
+        if (_avail < _vehCost * (ASE_RUNG_COSTMUL select _r)) exitWith { "region budget" };
         if (_r >= 2 && { _troopsNear }) exitWith { "upstream QRF already near" };
         ""
     };

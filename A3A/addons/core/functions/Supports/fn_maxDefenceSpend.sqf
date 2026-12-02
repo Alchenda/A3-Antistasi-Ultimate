@@ -152,6 +152,8 @@ else
 
 //    _maxSpend = _maxSpend min 2*(2*_recentDamage + _enemyStr - _friendStr);
 };
+// ASE hook: the regional budget of the caller's region scales the location spend cap (always 1 while ASE or its budgets are off)
+if (missionNamespace getVariable ["A3U_ASE_enabled", false]) then { _maxSpendLoc = _maxSpendLoc * ([_side, _callPos] call A3U_ASE_fnc_spendMul) };
 if (_maxSpendLoc <= 0 or _threatBalance <= 0) exitWith { 0 };                  // possible if near enemy markers
 
 

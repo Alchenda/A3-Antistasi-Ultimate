@@ -40,6 +40,16 @@ class CfgFunctions
             class heatTick {};
             class publishLockdown {};
         };
+        class budget
+        {
+            file = QPATHTOFOLDER(functions\budget);
+            class budgetWeights {};
+            class budgetIncome {};
+            class budgetTick {};
+            class budgetSync {};
+            class budgetAvailable {};
+            class spendMul {};
+        };
         class response
         {
             file = QPATHTOFOLDER(functions\response);

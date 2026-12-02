@@ -46,7 +46,8 @@ _lines pushBack format ["HQ knowledge occ=%1 inv=%2 (1 = HQ attackable) | Synd_H
     private _r = _y;
     private _cool = (keys (_r get "cooldowns")) apply { format ["%1:%2s", _x, round (((_r get "cooldowns") get _x) - serverTime) max 0] };
     _lines pushBack format ["-- region %1 (%2 markers) heat=%3 tier=%9 budget[occ inv]=%4 domains=%5 doctrine=%6 baseDamage=%7 cooldowns=%8",
-        _x, count (_r get "markers"), (_r get "heat") toFixed 1, (_r get "budget") apply { round _x },
+        _x, count (_r get "markers"), (_r get "heat") toFixed 1,
+        format ["%1 cap %2 inc/min %3 weight %4", (_r get "budget") apply { round _x }, (_r getOrDefault ["budgetCap", [0, 0]]) apply { round _x }, (_r getOrDefault ["budgetIncome", [0, 0]]) apply { _x toFixed 1 }, _r getOrDefault ["budgetWeight", [0, 0]]],
         (_r get "domains") apply { round _x }, _r get "doctrine", count (_r get "baseDamage"), _cool, _r getOrDefault ["tier", 0]];
 } forEach (_state get "regions");
 
