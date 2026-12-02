@@ -162,7 +162,9 @@ private _dump = call A3U_ASE_fnc_debugDump;
 // ===================================================================== Phase 2: incidents + ladder
 // Detection runs with the ladder OFF (nothing is dispatched at the setup screen); the planner is
 // pure and tested directly. Dispatch itself needs a running campaign (TESTING.md checklist).
+// HEAT is off here so the Phase 2 expectations are HEAT-neutral; Phase 3 tests it below.
 A3U_ASE_ladder = false;
+A3U_ASE_heat = false;
 private _st2 = A3U_ASE_state;
 private _clearInc = { _st2 set ["incidents", []] };
 private _lastInc = { private _l = _st2 get "incidents"; _l param [count _l - 1, []] };
@@ -330,6 +332,163 @@ format ["EntityKilled path incident: %1", _last] call ASET_fnc_log;
 
 if (isNil "_savedPool") then { A3A_resourcesDefenceOcc = nil } else { A3A_resourcesDefenceOcc = _savedPool };
 if (isNil "_savedStrikes") then { A3A_supportStrikes = nil } else { A3A_supportStrikes = _savedStrikes };
+A3U_ASE_ladder = true;
+
+// ===================================================================== Phase 3: HEAT, tiers, HQ search, rung 5
+A3U_ASE_ladder = false;
+A3U_ASE_heat = true;
+A3U_ASE_heatGain = 1;
+A3U_ASE_heatHalfLife = 30;
+private _st3 = A3U_ASE_state;
+private _regs3 = _st3 get "regions";
+{ _y set ["heat", 0]; _y set ["tier", 0] } forEach _regs3;
+_st3 set ["incidents", []];
+_st3 set ["activeResponses", []];
+{ _y set ["cooldowns", createHashMap] } forEach _regs3;
+
+private _tiers = [[0], [20], [79.9], [80], [77, 4], [74, 4], [16, 1], [14, 1]] apply { _x call A3U_ASE_fnc_heatTierOf };
+format ["tiers: %1", _tiers] call ASET_fnc_log;
+["T200 tier thresholds and hysteresis", _tiers isEqualTo [0, 1, 3, 4, 4, 3, 1, 0]] call ASET_fnc_check;
+
+private _hp = [2000, 26000];
+private _hr = [_hp] call A3U_ASE_fnc_regionOf;
+private _hreg = _regs3 get _hr;
+["KILL_VEH", _hp, Occupants, 2, "test"] call A3U_ASE_fnc_reportIncident;
+["T201 KILL_VEH sev 2 adds 8 HEAT", (_hreg get "heat") == 8] call ASET_fnc_check;
+A3U_ASE_heatGain = 2;
+["KILL_VEH", _hp, Occupants, 2, "test"] call A3U_ASE_fnc_reportIncident;
+["T202 heatGain 2 doubles it (8 + 16)", (_hreg get "heat") == 24 && { (_hreg get "tier") == 1 }] call ASET_fnc_check;
+A3U_ASE_heatGain = 1;
+
+ASET_tierEv = [];
+_id = ["A3U_ASE_heatTier", { ASET_tierEv pushBack _this }] call CBA_fnc_addEventHandler;
+for "_i" from 1 to 5 do { ["KILL_VEH", _hp, Occupants, 2, "test"] call A3U_ASE_fnc_reportIncident };   // 24 + 40 = 64
+["A3U_ASE_heatTier", _id] call CBA_fnc_removeEventHandler;
+format ["tier events: %1", ASET_tierEv] call ASET_fnc_log;
+["T203 rising to Lockdown raises tier events 1->2->3", (_hreg get "tier") == 3 && { (ASET_tierEv apply { _x select 2 }) isEqualTo [2, 3] }] call ASET_fnc_check;
+private _lock = missionNamespace getVariable ["A3U_ASE_lockdownMarkers", []];
+["T204 Lockdown publishes the region markers", (_hreg get "markers") isNotEqualTo [] && { ((_hreg get "markers") - _lock) isEqualTo [] }] call ASET_fnc_check;
+
+["heat", _hr, 80] call A3U_ASE_fnc_debugSet;
+["T205 debugSet heat 80 -> Hunt at once", (_hreg get "tier") == 4] call ASET_fnc_check;
+A3U_ASE_heatHalfLife = 1;
+[60] call A3U_ASE_fnc_heatTick;
+["T206 one half-life halves HEAT and drops the tier (80 -> 40 = Targeted)", abs ((_hreg get "heat") - 40) < 0.01 && { (_hreg get "tier") == 2 }] call ASET_fnc_check;
+["T207 leaving Lockdown withdraws the markers", (((_hreg get "markers") arrayIntersect (missionNamespace getVariable ["A3U_ASE_lockdownMarkers", []])) isEqualTo [])] call ASET_fnc_check;
+[100000] call A3U_ASE_fnc_heatTick;
+["T208 decay dt capped at 120 s (40 -> 10)", abs ((_hreg get "heat") - 10) < 0.01] call ASET_fnc_check;
+A3U_ASE_heatHalfLife = 30;
+
+// HQ search and Hunt
+private _savedHQ = markerPos "Synd_HQ";
+private _savedInfo = [missionNamespace getVariable ["A3A_curHQInfoOcc", -1], missionNamespace getVariable ["A3A_curHQInfoInv", -1]];
+(_st3 get "hqSearch") set ["occ", [[0, 0], 0, 0]];
+_st3 set ["incidents", []];
+for "_i" from 1 to 4 do { ["KILL_INF", _hp, Occupants, 1, "test"] call A3U_ASE_fnc_reportIncident };
+((_st3 get "hqSearch") get "occ") params ["_c", "_rad", "_w"];
+format ["hqSearch occ after 4 kills: %1 %2 %3", _c, _rad, _w] call ASET_fnc_log;
+["T210 HQ search centres on incidents (w 2 r 4243)", (_c isEqualTo _hp) && { abs (_w - 2) < 0.001 } && { abs (_rad - 6000 / sqrt 2) < 1 }] call ASET_fnc_check;
+["KILL_INF", _hp vectorAdd [1000, 0], Occupants, 2, "test"] call A3U_ASE_fnc_reportIncident;
+((_st3 get "hqSearch") get "occ") params ["_c2", "_rad2", "_w2"];
+["T211 weighted centroid moves and radius shrinks", abs ((_c2 select 0) - 2333.33) < 0.1 && { _rad2 < _rad }] call ASET_fnc_check;
+["T212 the other side search is untouched", (((_st3 get "hqSearch") get "inv") select 2) == 0] call ASET_fnc_check;
+
+"Synd_HQ" setMarkerPos (_c2 vectorAdd [200, 0]);
+A3A_curHQInfoOcc = 0;
+["heat", _hr, 85] call A3U_ASE_fnc_debugSet;
+private _hrC = [_c2] call A3U_ASE_fnc_regionOf;
+if (_hrC isNotEqualTo _hr) then { ["heat", _hrC, 85] call A3U_ASE_fnc_debugSet };
+[60] call A3U_ASE_fnc_heatTick;
+format ["HQ knowledge after one Hunt minute: %1", A3A_curHQInfoOcc] call ASET_fnc_log;
+["T213 Hunt + HQ inside the circle -> knowledge rises", A3A_curHQInfoOcc > 0.015 && { A3A_curHQInfoOcc < 0.02 }] call ASET_fnc_check;
+A3A_curHQInfoOcc = 0;
+"Synd_HQ" setMarkerPos (_c2 vectorAdd [20000, 0]);
+[60] call A3U_ASE_fnc_heatTick;
+["T214 HQ outside the circle -> no gain", A3A_curHQInfoOcc == 0] call ASET_fnc_check;
+"Synd_HQ" setMarkerPos (_c2 vectorAdd [200, 0]);
+{ ["heat", _x, 50] call A3U_ASE_fnc_debugSet } forEach [_hr, _hrC];
+[60] call A3U_ASE_fnc_heatTick;
+["T215 below Hunt -> no gain", A3A_curHQInfoOcc == 0] call ASET_fnc_check;
+
+// planner tier rules
+private _fnc_addRec = { params ["_t", "_p", "_s", "_sev"]; private _r = [serverTime, _t, _p, Occupants, _sev, ((call A3U_ASE_fnc_incidentTypes) get _t) select 0, [_p] call A3U_ASE_fnc_regionOf, "test"]; (_st3 get "incidents") pushBack _r; _r };
+private _savedPool3 = missionNamespace getVariable ["A3A_resourcesDefenceOcc", -1];
+private _savedStrikes3 = missionNamespace getVariable ["A3A_supportStrikes", -1];
+A3A_resourcesDefenceOcc = 100000; A3A_supportStrikes = [];
+_st3 set ["incidents", []];
+{ ["heat", _x, 0] call A3U_ASE_fnc_debugSet } forEach [_hr, _hrC];
+private _rr = [];
+for "_i" from 1 to 9 do { _rr = ["KILL_VEH", _c2, Occupants, 2] call _fnc_addRec };
+_plan = [_rr] call A3U_ASE_fnc_planResponse;
+format ["plan tier 0 heavy: %1", _plan] call ASET_fnc_log;
+["T220 tier 0 caps the ladder at rung 2", (_plan select 0) == 2 && { (_plan select 2) find "tier 0" != -1 }] call ASET_fnc_check;
+A3U_ASE_heat = false;
+_plan = [_rr] call A3U_ASE_fnc_planResponse;
+["T221 HEAT off -> no tier cap (Phase 2 behaviour)", (_plan select 0) == 4] call ASET_fnc_check;
+A3U_ASE_heat = true;
+["heat", [_c2] call A3U_ASE_fnc_regionOf, 39] call A3U_ASE_fnc_debugSet;
+private _s39 = ([_rr] call A3U_ASE_fnc_planResponse) select 1;
+["heat", [_c2] call A3U_ASE_fnc_regionOf, 40] call A3U_ASE_fnc_debugSet;
+private _s40 = ([_rr] call A3U_ASE_fnc_planResponse) select 1;
+format ["score tier1 %1 tier2 %2 ratio %3", _s39, _s40, _s40 / _s39] call ASET_fnc_log;
+["T222 Targeted (tier 2) multiplies the score by 1.25", abs (_s40 / _s39 - 1.25 * 1.40 / 1.39) < 0.001] call ASET_fnc_check;
+
+if (_townOcc isNotEqualTo []) then {
+    private _tp = markerPos (_townOcc select 0);
+    private _tr = [_tp] call A3U_ASE_fnc_regionOf;
+    _st3 set ["incidents", []];
+    ["heat", _tr, 0] call A3U_ASE_fnc_debugSet;
+    private _trec = ["GUNFIRE_TOWN", _tp, Occupants, 0.2] call _fnc_addRec;
+    private _p0 = [_trec] call A3U_ASE_fnc_planResponse;
+    ["heat", _tr, 25] call A3U_ASE_fnc_debugSet;
+    private _p1 = [_trec] call A3U_ASE_fnc_planResponse;
+    format ["town gunfire tier0 %1 tier1 %2", _p0, _p1] call ASET_fnc_log;
+    ["T223 Alert: a minor town incident still gets police", (_p0 select 0) == 0 && { (_p1 select 0) == 1 }] call ASET_fnc_check;
+    ["heat", _tr, 0] call A3U_ASE_fnc_debugSet;
+};
+
+// rung 5
+_st3 set ["incidents", []];
+_st3 set ["hqRaidAt", createHashMap];
+"Synd_HQ" setMarkerPos (_c2 vectorAdd [200, 0]);
+A3A_curHQInfoOcc = 0.1;
+private _rc = [_c2] call A3U_ASE_fnc_regionOf;
+["heat", _rc, 90] call A3U_ASE_fnc_debugSet;
+for "_i" from 1 to 9 do { _rr = ["KILL_VEH", _c2, Occupants, 2] call _fnc_addRec };
+_plan = [_rr] call A3U_ASE_fnc_planResponse;
+format ["plan Hunt: %1", _plan] call ASET_fnc_log;
+["T230 Hunt + HQ in circle -> rung 5 offered first", (_plan select 0) == 5 && { ((_plan select 3) select 0) isEqualTo [5, 0] } && { count (_plan select 3) > 1 }] call ASET_fnc_check;
+[_rr] call A3U_ASE_fnc_rungHQRaid;
+["T231 rung 5 sets upstream HQ knowledge to 1", A3A_curHQInfoOcc == 1] call ASET_fnc_check;
+A3A_curHQInfoOcc = 0.1;
+_plan = [_rr] call A3U_ASE_fnc_planResponse;
+["T232 rung 5 on its 60 min cooldown -> normal rung", (_plan select 0) == 4] call ASET_fnc_check;
+_st3 set ["hqRaidAt", createHashMap];
+"Synd_HQ" setMarkerPos (_c2 vectorAdd [20000, 0]);
+_plan = [_rr] call A3U_ASE_fnc_planResponse;
+["T233 HQ outside the search circle -> no rung 5", (_plan select 0) == 4] call ASET_fnc_check;
+"Synd_HQ" setMarkerPos (_c2 vectorAdd [200, 0]);
+A3A_curHQInfoOcc = 1;
+_plan = [_rr] call A3U_ASE_fnc_planResponse;
+["T234 HQ already known -> no rung 5", (_plan select 0) == 4] call ASET_fnc_check;
+
+// persistence: tier re-derived from saved heat
+["heat", _rc, 65] call A3U_ASE_fnc_debugSet;
+private _sd7 = createHashMap; [_sd7] call A3U_ASE_fnc_onGameSave;
+call ASET_fnc_reset;
+[_sd7] call A3U_ASE_fnc_onGameLoad;
+call A3U_ASE_fnc_init;
+private _rl = (A3U_ASE_state get "regions") get _rc;
+["T240 after save/load heat 65 -> tier 3 and lockdown published", (_rl get "heat") == 65 && { (_rl get "tier") == 3 } && { ((_rl get "markers") - (missionNamespace getVariable ["A3U_ASE_lockdownMarkers", []])) isEqualTo [] }] call ASET_fnc_check;
+["T241 HQ search survives save/load", (((A3U_ASE_state get "hqSearch") get "occ") select 2) > 0] call ASET_fnc_check;
+
+// restore
+"Synd_HQ" setMarkerPos _savedHQ;
+if ((_savedInfo select 0) isEqualTo -1) then { A3A_curHQInfoOcc = nil } else { A3A_curHQInfoOcc = _savedInfo select 0 };
+if ((_savedInfo select 1) isEqualTo -1) then { A3A_curHQInfoInv = nil } else { A3A_curHQInfoInv = _savedInfo select 1 };
+if (_savedPool3 isEqualTo -1) then { A3A_resourcesDefenceOcc = nil } else { A3A_resourcesDefenceOcc = _savedPool3 };
+if (_savedStrikes3 isEqualTo -1) then { A3A_supportStrikes = nil } else { A3A_supportStrikes = _savedStrikes3 };
+missionNamespace setVariable ["A3U_ASE_lockdownMarkers", nil, true];
 A3U_ASE_ladder = true;
 
 // leave the server as upstream again
