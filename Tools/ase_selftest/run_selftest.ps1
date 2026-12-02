@@ -1,8 +1,9 @@
 <#
     ASE runtime self-test (dev tool, never shipped).
 
-    Packs Tools\ase_selftest\src into a throw-away @asetest mod, starts a local dedicated server
-    with CBA + the built @A3A-Plus + @asetest (-autoInit, BattlEye off), waits for the
+    Packs the CURRENT A3A\addons source into a throw-away @A3A-selftest mod and
+    Tools\ase_selftest\src into @asetest (both under %TEMP%\ase_selftest, unsigned), starts a
+    local dedicated server with CBA + those two mods (-autoInit, BattlEye off), waits for the
     "[ASETEST] DONE" line, prints the PASS/FAIL lines and any script errors, then stops the server.
 
     The test runs while the server sits at the Antistasi setup screen ("adminwait"), after zones
@@ -11,8 +12,10 @@
     migration branch, master-off passthrough, the event bus and the debug dump. It never writes
     a campaign save.
 
-    Prereqs: run Tools\Builder\buildAddons.ps1 first; the @A3A-Plus junction from
-    docs (local-build) must exist. Usage:  .\run_selftest.ps1 [-ArmaDir ...] [-CbaDir ...]
+    It never reads or writes build\ or the @A3A-Plus junction, so it is safe to run while an
+    Arma 3 client is using the built mod (the client locks those PBOs and buildAddons.ps1 then
+    fails to replace them).
+    Usage:  .\run_selftest.ps1 [-ArmaDir ...] [-CbaDir ...]
 #>
 param(
     [string]$ArmaDir = "C:\Program Files (x86)\Steam\steamapps\common\Arma 3",
@@ -24,11 +27,17 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $work = Join-Path $env:TEMP "ase_selftest"
 $modDir = Join-Path $work "@asetest\addons"
+$a3aDir = Join-Path $work "@A3A-selftest\addons"
 $profileDir = Join-Path $work "profile"
-New-Item -ItemType Directory -Force $modDir, $profileDir | Out-Null
+New-Item -ItemType Directory -Force $modDir, $a3aDir, $profileDir | Out-Null
 Remove-Item (Join-Path $profileDir "*.rpt") -Force -ErrorAction SilentlyContinue
 
-& (Join-Path $root "..\Builder\hemtt.exe") armake pack -f (Join-Path $root "src") (Join-Path $modDir "asetest_main.pbo")
+$hemtt = Join-Path $root "..\Builder\hemtt.exe"
+foreach ($addon in Get-ChildItem (Join-Path $root "..\..\A3A\addons") -Directory) {
+    & $hemtt armake pack -f $addon.FullName (Join-Path $a3aDir "$($addon.Name).pbo")
+    if ($LASTEXITCODE -ne 0) { throw "packing $($addon.Name) failed" }
+}
+& $hemtt armake pack -f (Join-Path $root "src") (Join-Path $modDir "asetest_main.pbo")
 if ($LASTEXITCODE -ne 0) { throw "packing the self-test addon failed" }
 
 $cfg = Join-Path $work "server.cfg"
@@ -45,7 +54,7 @@ class Missions { class M1 { template = "Antistasi_Altis.Altis"; difficulty = "re
 
 $server = Start-Process -FilePath (Join-Path $ArmaDir "arma3server_x64.exe") -WorkingDirectory $ArmaDir -PassThru -ArgumentList @(
     "-port=2402", "-config=$cfg", "-profiles=$profileDir", "-name=aseselftest",
-    "`"-mod=$CbaDir;@A3A-Plus;$(Join-Path $work '@asetest')`"", "-noSound", "-autoInit")
+    "`"-mod=$CbaDir;$(Join-Path $work '@A3A-selftest');$(Join-Path $work '@asetest')`"", "-noSound", "-autoInit")
 
 try {
     $deadline = (Get-Date).AddSeconds($TimeoutSec)

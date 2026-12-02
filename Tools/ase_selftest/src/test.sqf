@@ -159,6 +159,179 @@ private _id = ["A3U_ASE_incident", { ASET_got = _this }] call CBA_fnc_addEventHa
 private _dump = call A3U_ASE_fnc_debugDump;
 ["T91 debugDump returns text", _dump isEqualType "" && { count _dump > 100 }] call ASET_fnc_check;
 
+// ===================================================================== Phase 2: incidents + ladder
+// Detection runs with the ladder OFF (nothing is dispatched at the setup screen); the planner is
+// pure and tested directly. Dispatch itself needs a running campaign (TESTING.md checklist).
+A3U_ASE_ladder = false;
+private _st2 = A3U_ASE_state;
+private _clearInc = { _st2 set ["incidents", []] };
+private _lastInc = { private _l = _st2 get "incidents"; _l param [count _l - 1, []] };
+["T100 incident table has 14 types", count (call A3U_ASE_fnc_incidentTypes) == 14] call ASET_fnc_check;
+
+call _clearInc;
+private _rec = ["KILL_INF", [3000, 3000, 0], Occupants, 1, "test"] call A3U_ASE_fnc_reportIncident;
+["T101 incident recorded", count _rec == 8 && { count (_st2 get "incidents") == 1 } && { (_rec select 6) isNotEqualTo "" }] call ASET_fnc_check;
+["T102 unknown type rejected", (["NOPE", [1, 1], Occupants, 1] call A3U_ASE_fnc_reportIncident) isEqualTo []] call ASET_fnc_check;
+["T103 rebel side rejected", (["KILL_INF", [1, 1], teamPlayer, 1] call A3U_ASE_fnc_reportIncident) isEqualTo []] call ASET_fnc_check;
+for "_i" from 1 to 60 do { ["KILL_INF", [100, 100], Occupants, 1, "test"] call A3U_ASE_fnc_reportIncident };
+["T104 incident buffer capped at 50", count (_st2 get "incidents") == 50] call ASET_fnc_check;
+ASET_got = [];
+_id = ["A3U_ASE_incident", { ASET_got = _this }] call CBA_fnc_addEventHandler;
+_rec = ["KILL_VEH", [200, 200], Invaders, 9, "test"] call A3U_ASE_fnc_reportIncident;
+["T105 incident event carries the record (sev clamped to 5)", (ASET_got isEqualTo [_rec]) && { (_rec select 4) == 5 }] call ASET_fnc_check;
+["A3U_ASE_incident", _id] call CBA_fnc_removeEventHandler;
+
+// ambush heuristic
+call _clearInc;
+private _ap = [5000, 5000];
+private _a1 = [_ap, Occupants, false] call A3U_ASE_fnc_ambushCheck;
+private _a2 = [_ap vectorAdd [20, 0], Occupants, false] call A3U_ASE_fnc_ambushCheck;
+private _a3 = [_ap vectorAdd [0, 30], Occupants, false] call A3U_ASE_fnc_ambushCheck;
+["T110 3 transit losses -> AMBUSH on the 3rd", !_a1 && !_a2 && _a3 && { ((_st2 get "incidents") findIf { _x select 1 == "AMBUSH" }) != -1 }] call ASET_fnc_check;
+["T111 same cell debounced", !([_ap, Occupants, false] call A3U_ASE_fnc_ambushCheck)] call ASET_fnc_check;
+private _bp = [8000, 8000];
+["KILL_INF", _bp, Occupants, 1, "test"] call A3U_ASE_fnc_reportIncident;   // prior contact
+sleep 1.5;
+[_bp, Occupants, false] call A3U_ASE_fnc_ambushCheck; [_bp, Occupants, false] call A3U_ASE_fnc_ambushCheck;
+["T112 prior contact -> no ambush", !([_bp, Occupants, false] call A3U_ASE_fnc_ambushCheck)] call ASET_fnc_check;
+private _cp = [11000, 11000];
+[_cp, Invaders, true] call A3U_ASE_fnc_ambushCheck;
+["T113 2 vehicle losses -> AMBUSH", [_cp, Invaders, true] call A3U_ASE_fnc_ambushCheck] call ASET_fnc_check;
+["T114 1 inf + other side do not cluster", !([[14000, 14000], Occupants, false] call A3U_ASE_fnc_ambushCheck) && { !([[14000, 14010], Invaders, false] call A3U_ASE_fnc_ambushCheck) }] call ASET_fnc_check;
+
+// base assault
+private _baseM = ((outposts + airportsX + milbases) select { sidesX getVariable [_x, sideUnknown] in [Occupants, Invaders] }) param [0, ""];
+if (_baseM isEqualTo "") then { "T120 SKIPPED - no enemy base marker" call ASET_fnc_log } else {
+    private _bs = sidesX getVariable _baseM;
+    call _clearInc;
+    private _b1 = [_baseM, _bs] call A3U_ASE_fnc_baseAssaultCheck;
+    private _b2 = [_baseM, _bs] call A3U_ASE_fnc_baseAssaultCheck;
+    private _b3 = [_baseM, _bs] call A3U_ASE_fnc_baseAssaultCheck;
+    ["T120 3 garrison losses -> BASE_ASSAULT", !_b1 && !_b2 && _b3 && { ((call _lastInc) select 1) == "BASE_ASSAULT" }] call ASET_fnc_check;
+    ["T121 base assault debounced", !([_baseM, _bs] call A3U_ASE_fnc_baseAssaultCheck)] call ASET_fnc_check;
+    ["T122 wrong side ignored", !([_baseM, teamPlayer] call A3U_ASE_fnc_baseAssaultCheck)] call ASET_fnc_check;
+};
+private _town = citiesX param [0, ""];
+["T123 town is not a base", _town isEqualTo "" || { !([_town, Occupants] call A3U_ASE_fnc_baseAssaultCheck) }] call ASET_fnc_check;
+
+// marker change
+call _clearInc;
+private _air = airportsX select 0;
+[_air, teamPlayer, Occupants] call A3U_ASE_fnc_onMarkerChange;
+private _last = (_st2 get "incidents") param [0, []];
+["T130 rebels take airport -> INFRA_LOST sev 1.5", (_last param [1, ""]) == "INFRA_LOST" && { (_last select 4) == 1.5 } && { (_last select 3) == Occupants }] call ASET_fnc_check;
+[_air, Occupants, teamPlayer] call A3U_ASE_fnc_onMarkerChange;
+["T131 enemy retakes -> no incident", count (_st2 get "incidents") == 1] call ASET_fnc_check;
+
+// planner
+private _savedPool = missionNamespace getVariable ["A3A_resourcesDefenceOcc", nil];
+private _savedStrikes = missionNamespace getVariable ["A3A_supportStrikes", nil];
+A3A_resourcesDefenceOcc = 100000;
+A3A_supportStrikes = [];
+A3U_ASE_maxConcurrent = 4;
+_st2 set ["activeResponses", []];
+{ _y set ["cooldowns", createHashMap] } forEach (_st2 get "regions");
+private _pp = [2000, 26000];   // remote corner: no friendly support marker within 1 km on Altis
+call _clearInc;
+_rec = ["KILL_INF", _pp, Occupants, 1, "test"] call A3U_ASE_fnc_reportIncident;
+private _plan = [_rec] call A3U_ASE_fnc_planResponse;
+format ["plan single kill: %1", _plan] call ASET_fnc_log;
+["T140 single kill in the wild -> rung 0", (_plan select 0) == 0 && { (_plan select 2) == "below threshold" }] call ASET_fnc_check;
+for "_i" from 1 to 9 do { ["KILL_VEH", _pp, Occupants, 2, "test"] call A3U_ASE_fnc_reportIncident };
+_rec = call _lastInc;
+_plan = [_rec] call A3U_ASE_fnc_planResponse;
+format ["plan 9 vehicles: %1", _plan] call ASET_fnc_log;
+["T141 heavy pressure -> rung 4 with options 4..2", (_plan select 0) == 4 && { ((_plan select 3) apply { _x select 0 }) isEqualTo [4, 3, 2] }] call ASET_fnc_check;
+private _entry = [_rec, 4] call A3U_ASE_fnc_reserveResponse;
+_plan = [_rec] call A3U_ASE_fnc_planResponse;
+["T142 rung 4 on cooldown + region cap -> rung 3", (_plan select 0) == 3 && { count (_st2 get "activeResponses") == 1 }] call ASET_fnc_check;
+_entry set [6, serverTime - 1];
+call A3U_ASE_fnc_tick;
+["T146 tick expires finished responses", (_st2 get "activeResponses") isEqualTo []] call ASET_fnc_check;
+{ _y set ["cooldowns", createHashMap] } forEach (_st2 get "regions");
+A3U_ASE_maxConcurrent = 0;
+_plan = [_rec] call A3U_ASE_fnc_planResponse;
+["T143 global cap -> rung 0", (_plan select 0) == 0 && { (_plan select 2) find "global cap" != -1 }] call ASET_fnc_check;
+A3U_ASE_maxConcurrent = 4;
+A3A_supportStrikes = [[Occupants, "TROOPS", _pp vectorAdd [100, 0], time + 600, 600, 200]];
+_plan = [_rec] call A3U_ASE_fnc_planResponse;
+["T144 upstream TROOPS strike near -> no rung >= 2", (_plan select 0) == 0 && { (_plan select 2) find "upstream QRF" != -1 }] call ASET_fnc_check;
+A3A_supportStrikes = [];
+A3A_resourcesDefenceOcc = 0;
+_plan = [_rec] call A3U_ASE_fnc_planResponse;
+["T145 empty defence pool -> unaffordable", (_plan select 0) == 0 && { (_plan select 2) find "unaffordable" != -1 }] call ASET_fnc_check;
+A3A_resourcesDefenceOcc = 100000;
+private _townOcc = citiesX select { sidesX getVariable [_x, sideUnknown] == Occupants };
+if (_townOcc isEqualTo []) then { "T147 SKIPPED - no occupant town" call ASET_fnc_log } else {
+    call _clearInc;
+    _rec = ["KILL_CIV", markerPos (_townOcc select 0), Occupants, 1, "test"] call A3U_ASE_fnc_reportIncident;
+    _plan = [_rec] call A3U_ASE_fnc_planResponse;
+    format ["plan civ kill in town: %1", _plan] call ASET_fnc_log;
+    ["T147 civilian killed in town -> police (rung 1)", (_plan select 0) == 1] call ASET_fnc_check;
+    A3U_ASE_police = false;
+    _plan = [_rec] call A3U_ASE_fnc_planResponse;
+    ["T148 police flag off -> no rung 1", (_plan select 0) == 0] call ASET_fnc_check;
+    A3U_ASE_police = true;
+};
+A3U_ASE_responseSensitivity = 3;
+call _clearInc;
+_rec = ["KILL_INF", _pp, Occupants, 1, "test"] call A3U_ASE_fnc_reportIncident;
+["KILL_INF", _pp, Occupants, 1, "test"] call A3U_ASE_fnc_reportIncident;
+_rec = call _lastInc;
+_plan = [_rec] call A3U_ASE_fnc_planResponse;
+["T149 sensitivity 3: 2 kills -> rung 2", (_plan select 0) == 2] call ASET_fnc_check;
+A3U_ASE_responseSensitivity = 1;
+
+// kill classification (direct call) and the real EntityKilled path
+call _clearInc;
+private _grpR = createGroup [teamPlayer, true];
+private _rebel = _grpR createUnit ["I_G_Soldier_F", [3000, 3000, 0], [], 0, "NONE"];
+private _grpO = createGroup [Occupants, true];
+private _occ = _grpO createUnit ["B_Soldier_F", [3010, 3000, 0], [], 0, "NONE"];
+[_occ, _rebel, _rebel] call A3U_ASE_fnc_onEntityKilled;
+_last = (_st2 get "incidents") param [0, []];
+["T150 rebel kills soldier -> KILL_INF", (_last param [1, ""]) == "KILL_INF" && { (_last select 3) == Occupants }] call ASET_fnc_check;
+_occ setVariable ["unitPrefix", "police"];
+[_occ, _rebel, _rebel] call A3U_ASE_fnc_onEntityKilled;
+["T151 police unit -> KILL_POLICE", ((call _lastInc) select 1) == "KILL_POLICE"] call ASET_fnc_check;
+private _n = count (_st2 get "incidents");
+[_occ, _occ, _occ] call A3U_ASE_fnc_onEntityKilled;
+["T152 non-rebel killer ignored", count (_st2 get "incidents") == _n] call ASET_fnc_check;
+private _veh = createVehicle ["B_MRAP_01_F", [3050, 3000, 0], [], 0, "NONE"];
+_veh setVariable ["ownerSide", Occupants];
+[_veh, _rebel, _rebel] call A3U_ASE_fnc_onEntityKilled;
+["T153 enemy vehicle -> KILL_VEH", ((call _lastInc) select 1) == "KILL_VEH"] call ASET_fnc_check;
+_veh setVariable ["A3U_ASE_convoy", true];
+[_veh, _rebel, _rebel] call A3U_ASE_fnc_onEntityKilled;
+// (the 2nd vehicle loss at the same spot within the window also raises an AMBUSH right after)
+private _tail = ((_st2 get "incidents") select [count (_st2 get "incidents") - 2, 2]) apply { _x select 1 };
+["T154 convoy vehicle -> CONVOY_HIT (+ 2-vehicle AMBUSH)", _tail isEqualTo ["CONVOY_HIT", "AMBUSH"]] call ASET_fnc_check;
+_veh setVariable ["ownerSide", nil];
+_n = count (_st2 get "incidents");
+[_veh, _rebel, _rebel] call A3U_ASE_fnc_onEntityKilled;
+["T155 non-Antistasi vehicle ignored", count (_st2 get "incidents") == _n] call ASET_fnc_check;
+if (_townOcc isNotEqualTo []) then {
+    private _civ = (createGroup [civilian, true]) createUnit ["C_man_1", markerPos (_townOcc select 0), [], 0, "NONE"];
+    [_civ, _rebel, _rebel] call A3U_ASE_fnc_onEntityKilled;
+    ["T156 civilian -> KILL_CIV for the town owner", ((call _lastInc) select 1) == "KILL_CIV" && { ((call _lastInc) select 3) == Occupants }] call ASET_fnc_check;
+    deleteVehicle _civ;
+};
+call A3U_ASE_fnc_startSystems;
+["T157 startSystems registered", !isNil "A3U_ASE_systemsStarted" && { !isNil "A3U_ASE_ehEntityKilled" }] call ASET_fnc_check;
+call A3U_ASE_fnc_startSystems;   // second call must only warn
+call _clearInc;
+private _occ2 = _grpO createUnit ["B_Soldier_F", [3020, 3000, 0], [], 0, "NONE"];
+_occ2 setDamage [1, true, _rebel, _rebel];
+sleep 1;
+_last = (_st2 get "incidents") param [0, []];
+format ["EntityKilled path incident: %1", _last] call ASET_fnc_log;
+["T158 real EntityKilled -> KILL_INF incident", (_last param [1, ""]) == "KILL_INF"] call ASET_fnc_check;
+{ deleteVehicle _x } forEach [_rebel, _occ, _occ2, _veh];
+
+if (isNil "_savedPool") then { A3A_resourcesDefenceOcc = nil } else { A3A_resourcesDefenceOcc = _savedPool };
+if (isNil "_savedStrikes") then { A3A_supportStrikes = nil } else { A3A_supportStrikes = _savedStrikes };
+A3U_ASE_ladder = true;
+
 // leave the server as upstream again
 call ASET_fnc_reset;
 A3U_ASE_enabled = false;
