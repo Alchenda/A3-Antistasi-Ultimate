@@ -1,6 +1,6 @@
 # Adaptive Strategy Engine (ASE): Design
 
-Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5), 4 (regional budgets), 5 (stealth, bodies, police sweeps) and 6 (domains and doctrine) are implemented.** The runtime self-test passes 170/170 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
+Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5), 4 (regional budgets), 5 (stealth, bodies, police sweeps), 6 (domains and doctrine) and 7 (FPS-scaled patrols, auto-QRF) are implemented.** The runtime self-test passes 186/186 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
 Branch: `feature/ase`, cut from `feature/ai-audit-implementation` because the fork's 12.4.x AI work lives there.
 
 Paths are relative to `A3A/addons/`. Line numbers are as of commit `a6212ef39`.
@@ -96,13 +96,14 @@ A3A/addons/ase/                       new addon, CfgPatches A3A_ase, requires A3
     domains/   fn_domainAdd, fn_domainTick, fn_doctrineLevelOf, fn_doctrinePublish, fn_doctrineAt (any machine), fn_doctrineReact,
                fn_doctrineSEAD, fn_counterDrone, fn_coinSniper + fn_coinSniperRoutine (HC), fn_onLocationSpawn + fn_spawnExtras (server/HC),
                fn_onAIVehicle, fn_watchExplosive (vehicle owner)
-    perf/      fn_fpsSample, fn_fpsReport (HC), fn_perfTier, fn_patrolMul
+    perf/      fn_fpsSample (server + HC), fn_fpsReport, fn_perfTierOf, fn_perfUpdate, fn_perfPublish, fn_patrolScale (any machine),
+               fn_baseCritCheck (auto-QRF)
     llm/       fn_llmRequest, fn_llmCallback, fn_llmValidate
 extensions/ase_llm/                   Rust arma-rs crate (Phase 8), built separately
 ```
 
 - **Function prefix:** `A3U_ASE_fnc_*` (CfgFunctions `class A3U_ASE`). Globals use `A3U_ASE_*`, matching the fork's `A3U_` namespace.
-- **State:** a single server-only hashmap `A3U_ASE_state`. It is never `publicVariable`d. Clients only ever receive notifications (hints for HEAT tier changes, behind a setting) and two derived lists: `A3U_ASE_lockdownMarkers` (D-32) and the doctrine map `A3U_ASE_doctrinePub` (D-52).
+- **State:** a single server-only hashmap `A3U_ASE_state`. It is never `publicVariable`d. Clients only ever receive notifications (hints for HEAT tier changes, behind a setting) and three derived values: `A3U_ASE_lockdownMarkers` (D-32), the doctrine map `A3U_ASE_doctrinePub` (D-52) and the patrol multiplier `A3U_ASE_patrolMul` (D-61).
 - **Event bus:** ASE-internal CBA *local* server events: `A3U_ASE_incident`, `A3U_ASE_heatTier`, `A3U_ASE_doctrine`, `A3U_ASE_response`. They are raised with `A3A_fnc_triggerLocalEvent` and subscribed with `A3A_fnc_addEventHandler`. HCs forward to the server with `A3A_fnc_triggerServerEvent`.
 - **Ticks:** only one ASE loop owns time. It subscribes to `CBA_EVENT_SERVER_AGGROUPDATE_DONE`, which already runs every 60 s and pauses when no players are present. The HEAT, budget and domain decay run there. Faster work uses `CBA_fnc_waitAndExecute` chains with explicit periods: the body scan every 10 s and the FPS sample every 5 s. There are no per-frame handlers.
 
@@ -127,7 +128,8 @@ All state is server-only. "Saved" means it is written under the `A3U_ASE_state` 
 | `incidents` | ring buffer of `[t, type, pos, sev, regionId]` | server | **no** (D-8) | `A3U_ASE_incidentCap` = 50 |
 | `bodies` | ring buffer of `[body, pos, side, t, deferredAggro]` | server | **no**: bodies are not saved by Antistasi either | `A3U_ASE_bodyCap` = 30 |
 | `activeResponses` | array of `[id, rung, regionId, side, pos, ref, endTime, budgetHold]` | server | **no**: in-flight responses are discarded, as upstream supports are | `A3U_ASE_maxConcurrent` (global) and per region |
-| `fps` | `[serverEMA, hcMap, tier, tierSince]` | server | no | number of HCs |
+| `fps` | `[serverEMA, hcOwner → [EMA, t], tier, tierSince, effectiveFps]` | server | no | number of HCs |
+| `baseQRF` / `lastCrit` | marker → cooldown end / last auto-QRF decision `[site, reason]` | server | no | number of markers |
 | `llm` | `[pendingId → [regionId, options, default, deadline]], callsThisHour, lastCallPerRegion` | server | no | pending ≤ number of regions |
 
 ### 4.1 Incident record (event payload)
@@ -326,26 +328,35 @@ As implemented in Phase 5 (flag `A3U_ASE_police`).
    - **Sweep ends with nothing found:** HEAT −5, and the police return to base.
 
 ### 5.8 FPS-scaled patrols
-- **Samples:** the server takes `diag_fps` every 5 s into an EMA with α = 0.2. Each HC runs the same sampler and reports its EMA every 15 s via `remoteExec` to the server, from the ASE `XEH_postInit` on `!hasInterface && !isServer`.
-- **Effective FPS:** `min(serverEMA, worst HC EMA)`. HC reports older than 60 s are ignored.
-- **Tiers:**
+As implemented in Phase 7 (flag `A3U_ASE_perfPatrols`).
 
-  | Tier | Condition | Patrol multiplier | Simulation |
-  |---|---|---|---|
-  | FULL | ≥ 35 | 1.0 | as upstream |
-  | REDUCED | 25-35 | 0.6 | as upstream |
-  | DYNAMIC | < 25 | 0.3 | Ambient patrols (`AAFroadPatrol`, base `Patrol_Area` groups) get `enableDynamicSimulation true` on the owner. Garrisons are **not** touched; `fn_distance` keeps owning them. |
+- **Samples** (`fn_fpsSample`): the server and every headless client sample `diag_fps` every 5 s into an EMA (α 0.2). A headless client reports its EMA to the server every 15 s (`fn_fpsReport`, keyed by client owner). `A3U_ASE_fpsForce` on the server replaces the sample, for testing.
+- **Effective FPS** (`fn_perfUpdate`): `min(server EMA, worst HC EMA)`; HC reports older than 60 s are dropped.
+- **Tiers** (`fn_perfTierOf`), with hysteresis `A3U_ASE_fpsHyst` (3) around each threshold and a 60 s minimum per tier:
 
-- **Hysteresis:** ±3 FPS, and a tier must last at least 60 s.
-- **Applied at:** the `AAFpatrols` cap (`fn_reinforcementsAI.sqf:133`), the base patrol count (`fn_location_createPatrols.sqf:27`), and ASE's own spawns.
-- **Hard cap:** `A3U_ASE_maxAmbientPatrols` (8).
+  | Tier | Effective FPS | Patrol multiplier |
+  |---|---|---|
+  | FULL | ≥ `A3U_ASE_fpsReduced` (35) | 1.0 |
+  | REDUCED | 25-35 | 0.6 |
+  | DYNAMIC | < `A3U_ASE_fpsDynamic` (25) | 0.3 |
+
+  A change is logged, raises `A3U_ASE_perfTier [old, new, fps]` and publishes `A3U_ASE_patrolMul` (D-61). DYNAMIC does not switch on the engine's dynamic simulation (D-60).
+- **Applied at** (`fn_patrolScale`: `round(count × multiplier)`, at least 1 when the count was at least 1):
+  - the road patrol cap `round(3 × playerScale)` in `fn_reinforcementsAI.sqf`, which is also capped at `A3U_ASE_maxAmbientPatrols` (8) while the flag is on (D-62);
+  - the base patrol count in `fn_location_createPatrols.sqf`, on whichever machine spawns the location;
+  - ASE's doctrine detachments (D-66).
+- **Garrisons are not touched**: `fn_distance` keeps owning them.
 
 ### 5.9 Base and roadblock auto-QRF
-- **Critical:** a base is critical when `lossFrac ≥ A3U_ASE_baseCritLoss` (0.4) or `getRecentDamage(300 m) ≥ A3U_ASE_baseCritDamage` (60).
-  - `lossFrac` is `1 − alive garrison / garrisonSize` at spawn time, and it updates on each kill of a unit with that `markerX`.
-  - Structure and static losses are already in `recentDamage` (`vehKilledOrCaptured`).
-  - Roadblocks have no `markerX`, so they use the damage test only.
-- **Dispatch:** `createSupport "QRFLAND"` (then `QRFAIR`) with `callerPos = markerPos`, so upstream spend tracking applies. It is subject to a per-marker cooldown `A3U_ASE_baseQRFCooldown` (15 min), the region ledger, and the TROOPS-strike dedupe in §5.3.
+As implemented in Phase 7 (flag `A3U_ASE_autoQRF`, `fn_baseCritCheck`).
+
+- **When it is checked:** 2 s after every enemy loss caused by rebels (from ASE's kill pass), so upstream's garrison update and recent-damage entry for that kill have landed (D-64). There is no polling loop.
+- **Site:** the victim's garrison marker if it is a military site (airport, military base, outpost, seaport, factory, resource), else the nearest such site or roadblock of the side within 300 m. It must be held by the side and spawned.
+- **Critical:** `lossFrac ≥ A3U_ASE_baseCritLoss` (0.4) or `A3A_fnc_getRecentDamage(side, site, 300 m) ≥ A3U_ASE_baseCritDamage` (60).
+  - `lossFrac = 1 − garrison units left / full garrison size` (`A3A_fnc_garrisonSize`, frontline bonus ignored, D-63). It is stored in the region's `baseDamage`.
+  - Roadblocks have no counted garrison, so only the damage test applies to them.
+- **Dispatch:** a 2-vehicle `QRFLAND`, else `QRFAIR`, through `createSupport` with the site as caller, so upstream spend tracking and the regional ledger see it. It is aimed at the attacker's position when that is within 600 m, else the site (D-65).
+- **Refused when:** the per-site cooldown `A3U_ASE_baseQRFCooldown` (15 min) runs; an upstream TROOPS strike of the side is active within 500 m (the ladder, `requestSupport` or `markerChange` already sent troops); or, with budgets on, the region's ledger cannot pay. Every decision is recorded as `lastCrit [site, reason]` and logged.
 
 ---
 
@@ -404,8 +415,8 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 | ~~`core/functions/CREATE/fn_vehKilledOrCaptured.sqf`~~ | Not needed: vehicle incidents come from ASE's own server `EntityKilled` EH (D-20). |
 | ~~`core/functions/CREATE/fn_AIVEHinit.sqf`~~ | Not needed: explosive detection adds its own `Dammaged` handler from the `INIT_AI_VEHICLE` event (D-55). |
 | `core/functions/Supports/fn_maxDefenceSpend.sqf` | `_maxSpendLoc *= A3U_ASE_fnc_spendMul`, ground branch only. Not called at all while the master switch is off. **Done, Phase 4.** |
-| `core/functions/CREATE/fn_reinforcementsAI.sqf` | Patrol multiplier at l.133 (Phase 7). Base doctrine needs no hook here (D-50). |
-| `scrt/Location/fn_location_createPatrols.sqf` | Patrol multiplier |
+| `core/functions/CREATE/fn_reinforcementsAI.sqf` | Road patrol cap through `A3U_ASE_fnc_patrolScale` (multiplier and hard cap; unchanged while ASE or `perfPatrols` is off). Base doctrine needs no hook here (D-50). **Done, Phase 7.** |
+| `scrt/Location/fn_location_createPatrols.sqf` | `_patrolCount` through `A3U_ASE_fnc_patrolScale` (unchanged while ASE or `perfPatrols` is off). **Done, Phase 7.** |
 | `patcom/functions/Civilian/fn_civilianFiredNearEH.sqf` + `fn_civilianInitEH.sqf` | The `FiredNear` lambdas pass the firer (optional 4th param). Rebel fire is sent to `A3U_ASE_fnc_onCivFiredNear` only while ASE is on. **Done, Phase 5.** |
 | `core/functions/Undercover/fn_goUndercover.sqf` | Lockdown checkpoint roll: +20 when the base is in `A3U_ASE_lockdownMarkers`, which is never set while ASE is off. **Done, Phase 3.** |
 | `core/functions/Missions/fn_convoy.sqf` | Tag convoy vehicles `A3U_ASE_convoy` (only while ASE is on) so a kill is `CONVOY_HIT`. **Done, Phase 2.** Logistics doctrine escorts: `_countX` + min(2, level) of the origin's region, read from the published doctrine map. **Done, Phase 6.** |
@@ -427,7 +438,7 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 | 4 | Regional budgets + `spendMul` hook. **Done** (self-test 130/130; in-game checklist pending) | Capture an airport (debug) → region income drops; drained ledger → smaller upstream spend |
 | 5 | Stealth + police. **Done** (self-test 150/150; in-game checklist pending) | Suppressed kill near no witnesses → no support call; patrol sees body → `BODY_FOUND` |
 | 6 | 5 domains + doctrine effects. **Done** (self-test 170/170; in-game checklist pending) | Each level reachable via snippet; each fallback exercised on a minimal faction |
-| 7 | FPS tiers, patrol scaling, base and roadblock auto-QRF | Forced-FPS snippet switches tiers with hysteresis |
+| 7 | FPS tiers, patrol scaling, base and roadblock auto-QRF. **Done** (self-test 186/186; in-game checklist pending) | Forced-FPS snippet switches tiers with hysteresis |
 | 8 | Rust extension + SQF bridge | Game playable without the DLL; timeout and invalid-JSON fallbacks |
 | 9 | Docs: SETTINGS, TESTING, LLM, final summary | — |
 
@@ -500,6 +511,13 @@ The order is the prompt's order, except that the domains (6) come after stealth 
 | D-57 | Published values are compared with a server-only copy and sent with `publicVariable` | In the self-test, reading back a public `setVariable` made moments earlier sometimes returned the older value, so a quick on-then-off could leave a stale list. |
 | D-58 | The HEAT tier 3 "extra roadblock group" is provided by Logistics L3 only | One mechanism instead of two; HEAT Lockdown already has the checkpoint roll. |
 | D-59 | Logistics L2 is a second ground escort, not an air escort | `AAFroadPatrol` air vehicles are not convoy escorts; a ground vehicle uses the existing `_fnc_spawnEscortVehicle` path through the escort count. |
+| D-60 | The DYNAMIC tier only lowers the multiplier; it does not enable dynamic simulation | Antistasi never enables the engine's dynamic simulation system. Switching it on globally would affect every object any mod has flagged, which is a change to upstream far beyond patrols. |
+| D-61 | The patrol multiplier is published as `A3U_ASE_patrolMul`, a third client-visible value | Base patrols spawn on headless clients. One number, sent only on a tier change. |
+| D-62 | `A3U_ASE_maxAmbientPatrols` caps road patrols whenever `perfPatrols` is on, even at FULL | The design's hard cap; upstream's `3 × playerScale` grows without bound with large player counts. |
+| D-63 | `lossFrac` is measured against the full garrison size, not the size at spawn | Upstream keeps losses in the stored garrison, so a base that respawns depleted is still depleted; the per-site cooldown keeps it from calling more than one QRF per 15 min. |
+| D-64 | The auto-QRF is checked 2 s after each loss instead of in a loop | Losses are the only thing that changes either test; the delay lets upstream's remote-executed garrison update and recent-damage entry land first. |
+| D-65 | The auto-QRF is 2 vehicles, aimed at the attacker within 600 m | The design gives no size; 2 matches rung 3 of the ladder. The site itself is the caller, so the spend is charged to its region. |
+| D-66 | Doctrine detachments scale with the patrol multiplier | They are ASE's own extra spawns; under load they shrink like upstream patrols. |
 
 ## 12. Maintainer answers (2026-12-01)
 

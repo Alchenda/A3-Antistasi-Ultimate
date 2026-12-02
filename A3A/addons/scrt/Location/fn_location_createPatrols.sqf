@@ -27,6 +27,9 @@ params [
 	["_patrolCount", 4, [0]]
 ];
 
+// ASE hook: FPS-scaled base patrol count (unchanged while ASE or its perfPatrols flag is off)
+if (missionNamespace getVariable ["A3U_ASE_enabled", false]) then { _patrolCount = [_patrolCount] call A3U_ASE_fnc_patrolScale };
+
 private _countX = 0;
 private _arrayGroups = [_faction, "groupsTierSmall"] call SCRT_fnc_unit_flattenTier;
 private _sniperGroup = [_faction get "groupTierSniper"] call SCRT_fnc_unit_getTiered;

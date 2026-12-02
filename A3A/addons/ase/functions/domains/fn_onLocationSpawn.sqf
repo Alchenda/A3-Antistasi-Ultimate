@@ -56,6 +56,7 @@ if (_type == "Control" && { (_lv select ASE_DOM_LOGISTICS) >= 3 } && { _fireteam
     _types pushBack ([_fireteam] call SCRT_fnc_unit_getTiered);
 };
 _types = _types select { _x isEqualType [] && { _x isNotEqualTo [] } };
+_types = _types select [0, [count _types] call A3U_ASE_fnc_patrolScale];     // FPS tier (Phase 7)
 if (_types isEqualTo []) exitWith {};
 
 [_marker, _side, _types] spawn A3U_ASE_fnc_spawnExtras;

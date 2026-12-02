@@ -29,6 +29,9 @@ A3U_ASE_ehEntityKilled = addMissionEventHandler ["EntityKilled", { _this call A3
 [CBA_EVENT_SERVER_SPAWN_LOCATION, { _this call A3U_ASE_fnc_onLocationSpawn }] call FUNCMAIN(addEventHandler);
 [CBA_EVENT_SERVER_INIT_AI_VEHICLE, { _this call A3U_ASE_fnc_onAIVehicle }] call FUNCMAIN(addEventHandler);
 
+// FPS sampler: self-rescheduling 5 s (idle while the perfPatrols flag is off). HCs start their own in fn_postInit.
+[{ call A3U_ASE_fnc_fpsSample }, [], ASE_FPS_PERIOD] call CBA_fnc_waitAndExecute;
+
 // Body discovery: self-rescheduling 10 s scan (idle while the stealth flag is off).
 [{ call A3U_ASE_fnc_bodyScan }, [], ASE_BODYSCAN_PERIOD] call CBA_fnc_waitAndExecute;
 

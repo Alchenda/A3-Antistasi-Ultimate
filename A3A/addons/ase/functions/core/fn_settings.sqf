@@ -171,3 +171,34 @@ _sub = [_cat, "8. Adaptive doctrine"];
 ["A3U_ASE_doctrineMinDwell", "SLIDER",
     ["Doctrine minimum dwell (min)", "A region keeps a doctrine level at least this long before it changes again."],
     _sub, [0, 60, 10, 0], true, {}, false] call CBA_fnc_addSetting;
+
+// --------------------------------------------------------------------------- Performance and auto-QRF (Phase 7)
+_sub = [_cat, "9. Performance and auto-QRF"];
+
+["A3U_ASE_fpsReduced", "SLIDER",
+    ["FPS for reduced patrols", "Below this smoothed FPS (server or worst headless client) ambient patrols are cut to 60%."],
+    _sub, [15, 60, 35, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_fpsDynamic", "SLIDER",
+    ["FPS for minimal patrols", "Below this smoothed FPS ambient patrols are cut to 30%."],
+    _sub, [10, 50, 25, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_fpsHyst", "SLIDER",
+    ["FPS hysteresis", "The FPS must pass a threshold by this much before the patrol tier changes (and each tier lasts at least 60 s)."],
+    _sub, [0, 10, 3, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_maxAmbientPatrols", "SLIDER",
+    ["Road patrol hard cap", "At most this many enemy road patrols at once while FPS-scaled patrols are on."],
+    _sub, [1, 20, 8, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_baseCritLoss", "SLIDER",
+    ["Auto-QRF garrison loss", "A spawned base that has lost this share of its full garrison calls a QRF."],
+    _sub, [0.1, 0.9, 0.4, 2], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_baseCritDamage", "SLIDER",
+    ["Auto-QRF recent damage", "A base or roadblock whose side took this much recent damage within 300 m calls a QRF (upstream resource units)."],
+    _sub, [10, 300, 60, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_baseQRFCooldown", "SLIDER",
+    ["Auto-QRF cooldown (min)", "Each base or roadblock calls at most one auto-QRF per this interval."],
+    _sub, [5, 60, 15, 0], true, {}, false] call CBA_fnc_addSetting;

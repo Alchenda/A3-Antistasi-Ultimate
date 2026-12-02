@@ -35,6 +35,11 @@ if (!ASE_READY) exitWith {
 private _state = ASE_STATE;
 _lines pushBack format ["schema=%1 world=%2 regions=%3 markers=%4 wStart=%5",
     _state get "schemaVersion", _state get "worldName", count (_state get "regions"), count (_state get "markerRegion"), _state get "wStart"];
+private _fpsS = _state getOrDefault ["fps", [0, createHashMap, 0, 0, 0]];
+_lines pushBack format ["perf: tier %1 (%2) effective fps %3 server %4 HCs %5 | patrol mul %6 | auto-QRF cooldowns %7",
+    _fpsS select 2, ["FULL", "REDUCED", "DYNAMIC"] select (_fpsS select 2), (_fpsS select 4) toFixed 1, (_fpsS select 0) toFixed 1,
+    (_fpsS select 1) apply { [_x, (_y select 0) toFixed 1] }, missionNamespace getVariable ["A3U_ASE_patrolMul", 1],
+    (keys (_state getOrDefault ["baseQRF", createHashMap])) select { ((_state get "baseQRF") get _x) > serverTime }];
 _lines pushBack format ["globalDomains [air log base coin asym]=%1 globalDoctrine=%2 | doctrine published for %3 markers | detachments %4 | effect cooldowns %5",
     (_state get "globalDomains") apply { round _x }, _state get "globalDoctrine", count (missionNamespace getVariable ["A3U_ASE_doctrinePub", createHashMap]),
     (missionNamespace getVariable ["A3U_ASE_extraGroups", createHashMap]) apply { [_x, count _y] },

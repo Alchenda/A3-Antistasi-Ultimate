@@ -14,6 +14,7 @@ FIX_LINE_NUMBERS()
     Each enemy loss then feeds one detector:
       garrison unit (has markerX and died inside that marker)  -> A3U_ASE_fnc_baseAssaultCheck
       anything else (patrol, convoy, QRF in transit)            -> A3U_ASE_fnc_ambushCheck
+    and, ASE_CRIT_DEFER seconds later, the base / roadblock auto-QRF (A3U_ASE_fnc_baseCritCheck).
 
     Stealth (Phase 5): while A3U_ASE_stealth is on, rebel kills of enemy infantry by a killer on
     foot are judged ASE_QUIET_DEFER seconds later. That gives the victim's owner time to run the
@@ -66,6 +67,9 @@ if (_victim isKindOf "CAManBase") exitWith {
         } else {
             [_pos, _vSide, false] call A3U_ASE_fnc_ambushCheck;
         };
+        if (ASE_FLAG("A3U_ASE_autoQRF")) then {
+            [{ _this spawn A3U_ASE_fnc_baseCritCheck }, [_pos, _vSide, _marker, _origin], ASE_CRIT_DEFER] call CBA_fnc_waitAndExecute;
+        };
     };
     if (ASE_FLAG("A3U_ASE_stealth") && { isNull objectParent _culprit }) then {
         [_fnc_infantry, [_victim, _pos, _vSide, _fromAir, _origin], ASE_QUIET_DEFER] call CBA_fnc_waitAndExecute;
@@ -97,3 +101,6 @@ if (_explosive && { _type != "EXPLOSIVE" }) then { ["EXPLOSIVE", _pos, _vSide, _
 // Vehicles parked inside a marker are base losses, everything else is a loss in transit.
 private _inMarker = (markersX findIf { _pos inArea _x }) != -1;
 if (!_inMarker && { !(_victim isKindOf "Air") }) then { [_pos, _vSide, true] call A3U_ASE_fnc_ambushCheck };
+if (ASE_FLAG("A3U_ASE_autoQRF")) then {
+    [{ _this spawn A3U_ASE_fnc_baseCritCheck }, [_pos, _vSide, "", _origin], ASE_CRIT_DEFER] call CBA_fnc_waitAndExecute;
+};

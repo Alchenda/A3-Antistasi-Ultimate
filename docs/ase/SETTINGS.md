@@ -106,3 +106,17 @@ The ladder's per-rung thresholds, costs, cooldowns, caps and hold times are fixe
 | `A3U_ASE_domainHalfLife` | slider | 90 | 10–600 min | no | Domain scores halve after this long without matching incidents. Time only passes while players are on. |
 | `A3U_ASE_doctrineHyst` | slider | 10 | 0–20 | no | A level is left only when its score falls this far below the level's threshold. |
 | `A3U_ASE_doctrineMinDwell` | slider | 10 | 0–60 min | no | A region (or the global doctrine) keeps a level at least this long before it changes again. |
+
+## 9. Performance and auto-QRF
+
+| Variable | Type | Default | Range | Restart | Effect |
+|---|---|---|---|---|---|
+| `A3U_ASE_fpsReduced` | slider | 35 | 15–60 | no | Below this smoothed FPS (server or worst headless client) ambient patrols are cut to 60%. |
+| `A3U_ASE_fpsDynamic` | slider | 25 | 10–50 | no | Below this, ambient patrols are cut to 30%. |
+| `A3U_ASE_fpsHyst` | slider | 3 | 0–10 | no | The FPS must pass a threshold by this much before the tier changes. Each tier also lasts at least 60 s. |
+| `A3U_ASE_maxAmbientPatrols` | slider | 8 | 1–20 | no | Hard cap on enemy road patrols while FPS-scaled patrols are on. |
+| `A3U_ASE_baseCritLoss` | slider | 0.4 | 0.1–0.9 | no | A spawned base that has lost this share of its full garrison calls a QRF. |
+| `A3U_ASE_baseCritDamage` | slider | 60 | 10–300 | no | A base or roadblock whose side took this much recent damage (upstream resource units) within 300 m calls a QRF. |
+| `A3U_ASE_baseQRFCooldown` | slider | 15 | 5–60 min | no | Each site calls at most one auto-QRF per this interval. |
+
+Debug only (not a setting): `A3U_ASE_fpsForce = 20;` on the server replaces the FPS sample; `A3U_ASE_fpsForce = nil;` ends it.

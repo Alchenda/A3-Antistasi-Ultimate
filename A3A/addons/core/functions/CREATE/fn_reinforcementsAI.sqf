@@ -130,7 +130,10 @@ private _fnc_pickSquadType = {
 
 
 // If there aren't too many road patrols around already, generate about 3 * playerScale per hour
-if (AAFpatrols < round (3 * A3A_balancePlayerScale) and (random 2 < A3A_balancePlayerScale)) then {
+// ASE hook: FPS-scaled road patrol cap with a hard cap (unchanged while ASE or its perfPatrols flag is off)
+private _aseRoadCap = round (3 * A3A_balancePlayerScale);
+if (missionNamespace getVariable ["A3U_ASE_enabled", false]) then { _aseRoadCap = [_aseRoadCap, true] call A3U_ASE_fnc_patrolScale };
+if (AAFpatrols < _aseRoadCap and (random 2 < A3A_balancePlayerScale)) then {
 	[] spawn A3A_fnc_AAFroadPatrol;
 };
 

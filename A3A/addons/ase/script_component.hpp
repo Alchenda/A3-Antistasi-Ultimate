@@ -26,6 +26,7 @@
 #define ASE_EVENT_DOCTRINE "A3U_ASE_doctrine"
 #define ASE_EVENT_RESPONSE "A3U_ASE_response"
 #define ASE_EVENT_STATEREADY "A3U_ASE_stateReady"
+#define ASE_EVENT_PERF "A3U_ASE_perfTier"
 
 // Master switch and per-system flags. A system is effective only when the master is on.
 #define ASE_MASTER (missionNamespace getVariable ["A3U_ASE_enabled", false])
@@ -70,6 +71,10 @@
 
 // Doctrine (Phase 6)
 #define ASE_DOCTRINE_T [25, 50, 75]
+// Performance and auto-QRF (Phase 7)
+#define ASE_FPS_PERIOD 5
+#define ASE_PERF_DWELL 60
+#define ASE_CRIT_DEFER 2
 #define ASE_DOM_NAMES ["Air", "Logistics", "Base", "COIN", "Asymmetric"]
 
 // Live server state (nil until A3U_ASE_fnc_init has run).

@@ -17,6 +17,7 @@ FIX_LINE_NUMBERS()
       incidents, bodies, activeResponses   bounded transient buffers (not saved)
       responseCount  running id for activeResponses
       ambushLog / ambushCells / baseHits   incident detector scratch state (not saved)
+      fps / baseQRF                        performance tier and auto-QRF cooldowns (not saved)
       hqRaidAt       HASHMAP "occ"/"inv" -> serverTime when rung 5 is usable again (not saved)
       bodies         quiet-kill bodies [body, side, pos, killTime, killer, deferred] (not saved, D-8)
       townGunfire    HASHMAP town -> serverTime of its last GUNFIRE_TOWN (throttle)
@@ -55,6 +56,8 @@ private _state = createHashMapFromArray [
     ["policeSweeps", createHashMap],
     ["bodiesFound", 0],
     ["bodiesLost", 0],
+    ["fps", [60, createHashMap, 0, -1e6, 60]],  // [server EMA, HC owner -> [EMA, t], tier, tierSince, effective]
+    ["baseQRF", createHashMap],                 // marker -> serverTime the auto-QRF cooldown ends
     ["lastTick", serverTime]
 ];
 
@@ -94,6 +97,7 @@ if (ASE_FLAG("A3U_ASE_heat")) then { call A3U_ASE_fnc_publishLockdown };
 _state set ["globalDoctrineSince", [-1e6, -1e6, -1e6, -1e6, -1e6]];
 _state set ["doctrineCd", createHashMap];
 call A3U_ASE_fnc_doctrinePublish;
+call A3U_ASE_fnc_perfPublish;
 
 Info_2("ASE initialised in %1 ms (%2 regions)",round ((diag_tickTime - _t0) * 1000),count _regions);
 

@@ -59,6 +59,17 @@ class CfgFunctions
             class bodyResolve {};
             class onCivFiredNear {};
         };
+        class perf
+        {
+            file = QPATHTOFOLDER(functions\perf);
+            class fpsSample {};
+            class fpsReport {};
+            class perfTierOf {};
+            class perfUpdate {};
+            class perfPublish {};
+            class patrolScale {};
+            class baseCritCheck {};
+        };
         class domains
         {
             file = QPATHTOFOLDER(functions\domains);

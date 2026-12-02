@@ -243,3 +243,29 @@ Same setup as Phase 2. Doctrine levels are set directly with `debugSet`; `region
 | 6.11 | Asym 3, ambush in that region | `Asym L3: ... added to the killZones`; later convoys avoid that base pair. |
 | 6.12 | Real play: lose an outpost, then wait 10+ min | The region's Base domain is 10+ and the dump shows it decaying. |
 | 6.13 | Turn the domains flag off | Nothing above happens, and the convoy escort count is normal. |
+
+---
+
+## Phase 7: FPS-scaled patrols and auto-QRF
+
+### Automated (`run_selftest.ps1`), last result 186/186 PASS (Phases 1-7)
+- **Tiers:** thresholds 35 / 25 with hysteresis 3, both directions.
+- **Update:** low FPS gives DYNAMIC, publishes 0.3 and raises the event; a tier holds 60 s, then recovers to FULL (1); the worst headless client sets the effective FPS; a report older than 60 s is dropped.
+- **Scaling:** ×0.3 with a minimum of 1 (0 stays 0); the road patrol hard cap of 8; counts unchanged with the flag off.
+- **Auto-QRF decisions:** a despawned base never calls; an empty garrison makes the nearest site critical and stores lossFrac 1; a full garrison is not critical; the cooldown, the TROOPS dedupe, an empty ledger, and a loss far from any site all refuse; nothing runs with the flag off.
+- **Not covered automatically:** the dispatched QRF itself (`createSupport` needs a running campaign), the recent-damage test, the two upstream hooks spawning fewer patrols, and real FPS from a headless client.
+
+### In-game checklist
+Same setup as Phase 2. The dump's `perf:` line shows the tier, the effective FPS, each HC's FPS, the multiplier and the auto-QRF cooldowns.
+
+| # | Do | Expect |
+|---|---|---|
+| 7.1 | Server console: `A3U_ASE_fpsForce = 20;` and wait about 1 min | `ASE perf: tier FULL -> DYNAMIC`; the dump shows multiplier 0.3. |
+| 7.2 | Then approach an enemy outpost until it spawns | Noticeably fewer patrol groups than usual (about a third, at least one). |
+| 7.3 | `A3U_ASE_fpsForce = 30;`, later `A3U_ASE_fpsForce = nil;` | `DYNAMIC -> REDUCED` after the 60 s minimum (30 is above 25 + 3), multiplier 0.6. With `nil`, back to FULL once the smoothed FPS is above 38. |
+| 7.4 | With a headless client, check the dump | The HC appears in `HCs` with its FPS; the effective FPS is the lower of the two. |
+| 7.5 | Over an hour at DYNAMIC | At most `round(3 × playerScale × 0.3)` road patrols (watch `AAFpatrols`). |
+| 7.6 | Assault an outpost and kill about half its garrison | `ASE auto-QRF: <outpost> critical (loss 0.4x ...) -> <support>`; a 2-vehicle QRF arrives at your position. |
+| 7.7 | Keep fighting there | No second auto-QRF for 15 min (`cooldown` in the log), and none while another QRF is already coming (`already coming`). |
+| 7.8 | Destroy a roadblock's vehicles and static | The roadblock calls an auto-QRF once its recent damage reaches 60. |
+| 7.9 | Turn `perfPatrols` and `autoQRF` off | Patrol counts as upstream; no auto-QRF lines. |

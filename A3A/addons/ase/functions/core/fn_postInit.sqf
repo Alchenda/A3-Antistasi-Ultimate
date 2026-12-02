@@ -12,12 +12,13 @@ FIX_LINE_NUMBERS()
       - SERVER_INIT_DONE: builds the live state and starts the ASE handlers (startSystems),
         only if the ASE master switch is on.
     Headless clients: the SPAWN_LOCATION handler for doctrine detachments (locations they spawn
-      raise the event locally). It checks the master switch and the published doctrine itself.
+      raise the event locally) and the FPS sampler. Both check the master switch themselves.
     Players: nothing (ladder police routines arrive by remoteExec).
 */
 
 if (!isServer && { !hasInterface }) exitWith {
     [CBA_EVENT_SERVER_SPAWN_LOCATION, { _this call A3U_ASE_fnc_onLocationSpawn }] call FUNCMAIN(addEventHandler);
+    [{ call A3U_ASE_fnc_fpsSample }, [], ASE_FPS_PERIOD] call CBA_fnc_waitAndExecute;     // reports to the server
 };
 if (!isServer) exitWith {};
 
