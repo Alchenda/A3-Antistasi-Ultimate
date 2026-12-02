@@ -18,6 +18,7 @@
 	"serverDirs": [],
 	"serverUse32bit": false,
 	"clientDirs": [ //should list all addons the mod provides
+        "A3A/addons/ase",
         "A3A/addons/config_fixes",
         "A3A/addons/core",
         "A3A/addons/events",

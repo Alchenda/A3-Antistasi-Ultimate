@@ -8,6 +8,11 @@
  * Convention: every user/maintainer-tunable value lives here under the A3U_ namespace. New features
  * MUST declare their knobs in this file and read them via
  * missionNamespace getVariable ["A3U_xxx", <default>] rather than hard-coding magic numbers.
+ *
+ * Exception: the Adaptive Strategy Engine (ASE) keeps ALL of its A3U_ASE_* tunables as CBA
+ * settings in ONE file, A3A/addons/ase/functions/core/fn_settings.sqf (in-game: Addon Options >
+ * "[Antistasi Ultimate] ASE"). They are not duplicated here: this file runs after CBA preInit and
+ * would overwrite the CBA values. See docs/ase/SETTINGS.md.
  */
 
 scriptName "initVarUltimate.sqf";

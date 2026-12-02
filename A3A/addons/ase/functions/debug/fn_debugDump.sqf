@@ -1,0 +1,61 @@
+#include "..\..\script_component.hpp"
+FIX_LINE_NUMBERS()
+/*
+    A3U_ASE_fnc_debugDump
+    Dev tool: dumps the full ASE server state to the server RPT and returns it as text.
+    Debug console (any machine, LOCAL EXEC):   [] remoteExec ["A3U_ASE_fnc_debugDump", 2];
+      -> full dump in the server RPT ("[ASE dump]" lines) and a hint on the calling client.
+    Debug console SERVER EXEC:                 call A3U_ASE_fnc_debugDump   (RPT only)
+
+    Params: 0 _regionFilter <STRING> optional region id; "" = all regions
+    Returns: <STRING> the dump (newline separated)
+*/
+
+params [["_regionFilter", "", [""]]];
+
+if (!isServer) exitWith { "ASE debugDump: run with SERVER EXEC" };
+
+private _lines = [];
+private _flags = ["A3U_ASE_domains", "A3U_ASE_budgets", "A3U_ASE_heat", "A3U_ASE_stealth", "A3U_ASE_police", "A3U_ASE_perfPatrols", "A3U_ASE_autoQRF", "A3U_ASE_llm"];
+
+_lines pushBack format ["=== ASE state dump @ serverTime %1 ===", round serverTime];
+_lines pushBack format ["master=%1 debug=%2 ready=%3", ASE_MASTER, ASE_DEBUG, ASE_READY];
+_lines pushBack ("flags: " + ((_flags apply { format ["%1=%2", _x select [8], missionNamespace getVariable [_x, false]] }) joinString " "));
+
+if (!isNil "A3U_ASE_preservedBlob") then { _lines pushBack "WARNING: unreadable saved ASE data is being preserved; this session's state will not be saved" };
+
+if (!ASE_READY) exitWith {
+    _lines pushBack "state not initialised (master off or before SERVER_INIT_DONE)";
+    { diag_log text ("[ASE dump] " + _x) } forEach _lines;
+    private _text = _lines joinString endl;
+    if (isRemoteExecuted) then { [_text] remoteExec ["hintSilent", remoteExecutedOwner] };
+    _text
+};
+
+private _state = ASE_STATE;
+_lines pushBack format ["schema=%1 world=%2 regions=%3 markers=%4 wStart=%5",
+    _state get "schemaVersion", _state get "worldName", count (_state get "regions"), count (_state get "markerRegion"), _state get "wStart"];
+_lines pushBack format ["globalDomains [air log base coin asym]=%1 globalDoctrine=%2", _state get "globalDomains", _state get "globalDoctrine"];
+{ _lines pushBack format ["hqSearch %1: centre=%2 radius=%3 weight=%4", _x, _y select 0, round (_y select 1), (_y select 2) toFixed 2] } forEach (_state get "hqSearch");
+
+{
+    if (_regionFilter isNotEqualTo "" && { _x isNotEqualTo _regionFilter }) then { continue };
+    private _r = _y;
+    private _cool = (keys (_r get "cooldowns")) apply { format ["%1:%2s", _x, round (((_r get "cooldowns") get _x) - serverTime) max 0] };
+    _lines pushBack format ["-- region %1 (%2 markers) heat=%3 budget[occ inv]=%4 domains=%5 doctrine=%6 baseDamage=%7 cooldowns=%8",
+        _x, count (_r get "markers"), (_r get "heat") toFixed 1, (_r get "budget") apply { round _x },
+        (_r get "domains") apply { round _x }, _r get "doctrine", count (_r get "baseDamage"), _cool];
+} forEach (_state get "regions");
+
+private _inc = _state get "incidents";
+_lines pushBack format ["incidents (buffered %1) last 5:", count _inc];
+{ _lines pushBack format ["   %1", _x] } forEach (_inc select [(count _inc - 5) max 0, 5]);
+_lines pushBack format ["tracked bodies: %1", count (_state get "bodies")];
+_lines pushBack format ["active responses (%1):", count (_state get "activeResponses")];
+{ _lines pushBack format ["   %1", _x] } forEach (_state get "activeResponses");
+_lines pushBack "=== end ASE dump ===";
+
+{ diag_log text ("[ASE dump] " + _x) } forEach _lines;
+private _text = _lines joinString endl;
+if (isRemoteExecuted) then { [_text] remoteExec ["hintSilent", remoteExecutedOwner] };
+_text

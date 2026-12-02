@@ -22,6 +22,7 @@ Author:
     UnseenKill/gor3Splatter
 ---------------------------------------------------------------------------- */
 private _ignore = [
+    QUOTE(DOUBLES(PREFIX,ase)),             // ASE hook: first-party addon of this mod, not a third-party extender
     QUOTE(DOUBLES(PREFIX,bazaar)),
     QUOTE(DOUBLES(PREFIX,config_fixes)),
     QUOTE(DOUBLES(PREFIX,core)),

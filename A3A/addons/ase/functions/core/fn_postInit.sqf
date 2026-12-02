@@ -1,0 +1,24 @@
+#include "..\..\script_component.hpp"
+FIX_LINE_NUMBERS()
+/*
+    A3U_ASE_fnc_postInit
+    Runs on every machine at CBA postInit, i.e. before the mission's initServer.sqf, so the
+    handlers below are in place before A3A_fnc_loadServer raises CBA_EVENT_SERVER_GAME_LOAD.
+
+    Server:
+      - GAME_LOAD / GAME_SAVE handlers are ALWAYS registered, even with ASE disabled. With ASE
+        off they only pass the saved ASE blob through untouched, so toggling ASE off and saving
+        never destroys ASE campaign data. They do not affect gameplay.
+      - SERVER_INIT_DONE: builds the live state, only if the ASE master switch is on.
+    Headless clients / players: nothing in Phase 1.
+*/
+
+if (!isServer) exitWith {};
+
+[CBA_EVENT_SERVER_GAME_LOAD, { _this call A3U_ASE_fnc_onGameLoad }] call FUNCMAIN(addEventHandler);
+[CBA_EVENT_SERVER_GAME_SAVE, { _this call A3U_ASE_fnc_onGameSave }] call FUNCMAIN(addEventHandler);
+
+[CBA_EVENT_SERVER_INIT_DONE, {
+    if (!ASE_MASTER) exitWith { Info("ASE disabled (A3U_ASE_enabled = false) - upstream behaviour") };
+    call A3U_ASE_fnc_init;
+}] call FUNCMAIN(addEventHandler);
