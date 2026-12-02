@@ -85,3 +85,15 @@ The ladder's per-rung thresholds, costs, cooldowns, caps and hold times are fixe
 | `A3U_ASE_budgetCapMul` | slider | 1 | 0.25–3 | no | A ledger is capped at this × its income × 100. The average region can bank about one full upstream defence pool. |
 | `A3U_ASE_budgetMulMin` | slider | 0.5 | 0.1–1 | no | Multiplier on upstream support spending near a caller whose region ledger is empty, or where the enemy holds no infrastructure. |
 | `A3U_ASE_budgetMulMax` | slider | 1.2 | 1–2 | no | Multiplier on upstream support spending when the region ledger is full. With the defaults, a ledger at 70% gives about 1.0. |
+
+## 7. Stealth and police
+
+| Variable | Type | Default | Range | Restart | Effect |
+|---|---|---|---|---|---|
+| `A3U_ASE_suppressedAudible` | slider | 0.3 | 0–1 | no | A muzzle device counts as a suppressor when its `AmmoCoef audibleFire` is at or below this. Vanilla suppressors are about 0.04-0.1. |
+| `A3U_ASE_noticeRadius` | slider | 35 | 10–100 m | no | A suppressed kill is quiet only when no enemy within this radius can see the victim or the killer. |
+| `A3U_ASE_bodySpotRadius` | slider | 120 | 30–300 m | no | Enemy units within this distance with a line of sight find a quiet-kill body. |
+| `A3U_ASE_bodyTimeout` | slider | 30 | 5–120 min | no | A body nobody finds within this time is never found. |
+| `A3U_ASE_townGunfireCooldown` | slider | 60 | 15–300 s | no | Each town reports rebel gunfire near civilians at most once per this interval. |
+| `A3U_ASE_sweepTime` | slider | 6 | 2–20 min | no | How long police search after arriving. ×1.5 at HEAT Alert or above. |
+| `A3U_ASE_evidenceThreshold` | slider | 3 | 1–10 | no | Police escalate to a heavy QRF at this much evidence. Bodies found and quiet kills count 2, other incidents 1 (300 m, last 30 min). |

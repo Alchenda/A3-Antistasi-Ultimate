@@ -31,7 +31,11 @@ if (A3A_hasACE) then
 	};
 };
 
-if (_victimSide in [Occupants, Invaders]) then {
+// ASE hook: an unwitnessed suppressed kill raises no alarm until the body is found (DESIGN.md 5.2); always false while ASE or its stealth flag is off
+private _aseQuiet = (missionNamespace getVariable ["A3U_ASE_enabled", false]) && { missionNamespace getVariable ["A3U_ASE_stealth", false] } && { [_victim, _killer] call A3U_ASE_fnc_isQuietKill };
+if (_aseQuiet) then { [_victim, _killer, _victimSide] remoteExecCall ["A3U_ASE_fnc_onQuietKill", 2] };
+
+if (_victimSide in [Occupants, Invaders] && { !_aseQuiet }) then {
     [_victim, _victimGroup, _killer] spawn A3A_fnc_AIreactOnKill;
 };
 
@@ -40,7 +44,7 @@ if (side (group _killer) == teamPlayer) then
     if (isPlayer _killer) then
     {
         [2,_killer] call A3A_fnc_addScorePlayer;
-        if (captive _killer) then
+        if (captive _killer && { !_aseQuiet }) then
         {
             if (_killer distance _victim < distanceSPWN) then
             {
@@ -73,9 +77,12 @@ if (side (group _killer) == teamPlayer) then
 	}
 	else
 	{
+        // ASE hook: a quiet kill defers this city-support change and aggression to the body being found (A3U_ASE_fnc_bodyResolve)
+        if (!_aseQuiet) then {
 		[-1,1,getPos _victim] remoteExec ["A3A_fnc_citySupportChange",2];
         if (!_isRival) then {
             [_victimSide, 0.5, 45] remoteExec ["A3A_fnc_addAggression", 2];
+        };
         };
 	};
     if (_isRival) then {

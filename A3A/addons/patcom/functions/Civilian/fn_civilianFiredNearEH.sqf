@@ -26,7 +26,10 @@
 
 #include "..\..\script_component.hpp"
 FIX_LINE_NUMBERS()
-params ["_unit", "_type", "_index"];
+params ["_unit", "_type", "_index", ["_firer", objNull]];
+
+// ASE hook: rebel gunfire near a civilian in an enemy town is a GUNFIRE_TOWN incident (police phase); nothing is sent while ASE is off
+if ((missionNamespace getVariable ["A3U_ASE_enabled", false]) && { side group _firer == teamPlayer }) then { [getPosATL _unit, _firer] remoteExecCall ["A3U_ASE_fnc_onCivFiredNear", 2] };
 
 _unit removeEventHandler [_type, _index];
 private _anim = "ApanPercMstpSnonWnonDnon_ApanPknlMstpSnonWnonDnon";
@@ -48,8 +51,8 @@ private _anim = "ApanPercMstpSnonWnonDnon_ApanPknlMstpSnonWnonDnon";
     _unit setSpeedMode "LIMITED";
     _unit forceWalk true;
     _unit addEventHandler["FiredNear", {
-        params ["_unit"];
-        [_unit, _thisEvent, _thisEventHandler] call A3A_fnc_civilianFiredNearEH;
+        params ["_unit", "_firer"];
+        [_unit, _thisEvent, _thisEventHandler, _firer] call A3A_fnc_civilianFiredNearEH;      // ASE hook: pass the firer
     }];
 };
 

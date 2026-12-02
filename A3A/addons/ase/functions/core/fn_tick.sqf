@@ -37,6 +37,8 @@ _state set ["ambushLog", (_state get "ambushLog") select { _x select 0 > _horizo
 // (iterate over a key list: deleting from a hashmap while forEach-ing it is unsafe)
 private _cells = _state get "ambushCells";
 { if ((_cells get _x) < _horizon) then { _cells deleteAt _x } } forEach (keys _cells);
+private _gun = _state get "townGunfire";
+{ if ((_gun get _x) < _horizon) then { _gun deleteAt _x } } forEach (keys _gun);
 // baseHits: marker -> [kill times, last BASE_ASSAULT time]
 private _hits = _state get "baseHits";
 {

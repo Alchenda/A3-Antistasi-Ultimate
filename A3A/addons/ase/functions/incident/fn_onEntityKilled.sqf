@@ -14,6 +14,11 @@ FIX_LINE_NUMBERS()
       garrison unit (has markerX and died inside that marker)  -> A3U_ASE_fnc_baseAssaultCheck
       anything else (patrol, convoy, QRF in transit)            -> A3U_ASE_fnc_ambushCheck
 
+    Stealth (Phase 5): while A3U_ASE_stealth is on, rebel kills of enemy infantry by a killer on
+    foot are judged ASE_QUIET_DEFER seconds later. That gives the victim's owner time to run the
+    quiet-kill test (fn_enemyUnitKilledEH ASE hook -> A3U_ASE_fnc_onQuietKill), which tags the
+    body. A tagged body raises QUIET_KILL there and nothing here.
+
     Params: EntityKilled [victim, killer, instigator]
 */
 
@@ -41,18 +46,27 @@ if (_victim isKindOf "CAManBase") exitWith {
     };
     if !(_vSide in [Occupants, Invaders]) exitWith {};
 
-    private _type = call {
-        if (_fromAir) exitWith { "AIR_STRIKE" };
-        if (_victim getVariable ["unitPrefix", ""] isEqualTo "police") exitWith { "KILL_POLICE" };
-        "KILL_INF"
-    };
-    [_type, _pos, _vSide, 1, "kill"] call A3U_ASE_fnc_reportIncident;
+    private _fnc_infantry = {
+        params ["_victim", "_pos", "_vSide", "_fromAir"];
+        if (_victim getVariable ["A3U_ASE_quiet", false]) exitWith {};
+        private _type = call {
+            if (_fromAir) exitWith { "AIR_STRIKE" };
+            if (_victim getVariable ["unitPrefix", ""] isEqualTo "police") exitWith { "KILL_POLICE" };
+            "KILL_INF"
+        };
+        [_type, _pos, _vSide, 1, "kill"] call A3U_ASE_fnc_reportIncident;
 
-    private _marker = _victim getVariable ["markerX", ""];
-    if (_marker isNotEqualTo "" && { _victim inArea _marker }) then {
-        [_marker, _vSide] call A3U_ASE_fnc_baseAssaultCheck;
+        private _marker = _victim getVariable ["markerX", ""];
+        if (_marker isNotEqualTo "" && { _victim inArea _marker }) then {
+            [_marker, _vSide] call A3U_ASE_fnc_baseAssaultCheck;
+        } else {
+            [_pos, _vSide, false] call A3U_ASE_fnc_ambushCheck;
+        };
+    };
+    if (ASE_FLAG("A3U_ASE_stealth") && { isNull objectParent _culprit }) then {
+        [_fnc_infantry, [_victim, _pos, _vSide, _fromAir], ASE_QUIET_DEFER] call CBA_fnc_waitAndExecute;
     } else {
-        [_pos, _vSide, false] call A3U_ASE_fnc_ambushCheck;
+        [_victim, _pos, _vSide, _fromAir] call _fnc_infantry;
     };
 };
 

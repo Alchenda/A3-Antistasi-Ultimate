@@ -63,6 +63,11 @@
 // HQ search: radius = max(A3U_ASE_hqMinRadius, ASE_HQ_K / sqrt(weight)).
 #define ASE_HQ_K 6000
 
+// Stealth (Phase 5)
+#define ASE_BODY_CAP 40
+#define ASE_BODYSCAN_PERIOD 10
+#define ASE_QUIET_DEFER 2
+
 // Live server state (nil until A3U_ASE_fnc_init has run).
 #define ASE_STATE (missionNamespace getVariable ["A3U_ASE_state", createHashMap])
 #define ASE_READY (!isNil "A3U_ASE_state")

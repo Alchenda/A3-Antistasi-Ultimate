@@ -50,6 +50,15 @@ class CfgFunctions
             class budgetAvailable {};
             class spendMul {};
         };
+        class stealth
+        {
+            file = QPATHTOFOLDER(functions\stealth);
+            class isQuietKill {};
+            class onQuietKill {};
+            class bodyScan {};
+            class bodyResolve {};
+            class onCivFiredNear {};
+        };
         class response
         {
             file = QPATHTOFOLDER(functions\response);
@@ -58,6 +67,8 @@ class CfgFunctions
             class dispatch {};
             class rungPolice {};
             class policeRoutine {};
+            class policeEvaluate {};
+            class policeEscalate {};
             class rungQRF {};
             class rungArea {};
             class rungHQRaid {};

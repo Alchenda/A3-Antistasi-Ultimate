@@ -24,5 +24,8 @@ A3U_ASE_ehEntityKilled = addMissionEventHandler ["EntityKilled", { _this call A3
 [CBA_EVENT_SERVER_MARKER_CHANGE, { _this call A3U_ASE_fnc_onMarkerChange }] call FUNCMAIN(addEventHandler);
 [CBA_EVENT_SERVER_AGGROUPDATE_DONE, { call A3U_ASE_fnc_tick }] call FUNCMAIN(addEventHandler);
 
+// Body discovery: self-rescheduling 10 s scan (idle while the stealth flag is off).
+[{ call A3U_ASE_fnc_bodyScan }, [], ASE_BODYSCAN_PERIOD] call CBA_fnc_waitAndExecute;
+
 private _ladder = ASE_FLAG("A3U_ASE_ladder");
 Info_1("ASE systems started (response ladder enabled: %1)",_ladder);

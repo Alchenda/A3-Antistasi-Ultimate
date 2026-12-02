@@ -18,6 +18,10 @@ FIX_LINE_NUMBERS()
       responseCount  running id for activeResponses
       ambushLog / ambushCells / baseHits   incident detector scratch state (not saved)
       hqRaidAt       HASHMAP "occ"/"inv" -> serverTime when rung 5 is usable again (not saved)
+      bodies         quiet-kill bodies [body, side, pos, killTime, killer, deferred] (not saved, D-8)
+      townGunfire    HASHMAP town -> serverTime of its last GUNFIRE_TOWN (throttle)
+      policeSweeps   HASHMAP police response name -> "escalated" / "quiet" once judged
+      bodiesFound / bodiesLost   counters for the dump
       lastTick       serverTime of the previous ASE tick (decay dt)
       activeResponses entry: [id, rung, regionId, side, pos, ref, endTime, budgetHold]
 */
@@ -47,6 +51,10 @@ private _state = createHashMapFromArray [
     ["ambushCells", createHashMap],
     ["baseHits", createHashMap],
     ["hqRaidAt", createHashMap],
+    ["townGunfire", createHashMap],
+    ["policeSweeps", createHashMap],
+    ["bodiesFound", 0],
+    ["bodiesLost", 0],
     ["lastTick", serverTime]
 ];
 

@@ -55,8 +55,8 @@ if (_civNotHuman) exitWith
 };
 
 _unit addEventHandler["FiredNear", {
-    params ["_unit"];
-    [_unit, _thisEvent, _thisEventHandler] call A3A_fnc_civilianFiredNearEH;
+    params ["_unit", "_firer"];
+    [_unit, _thisEvent, _thisEventHandler, _firer] call A3A_fnc_civilianFiredNearEH;      // ASE hook: pass the firer
 }];
 
 _unit addEventHandler ["Killed", {

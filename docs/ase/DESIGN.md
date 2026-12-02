@@ -1,6 +1,6 @@
 # Adaptive Strategy Engine (ASE): Design
 
-Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5) and 4 (regional budgets) are implemented.** The runtime self-test passes 130/130 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
+Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5), 4 (regional budgets) and 5 (stealth, bodies, police sweeps) are implemented.** The runtime self-test passes 150/150 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
 Branch: `feature/ase`, cut from `feature/ai-audit-implementation` because the fork's 12.4.x AI work lives there.
 
 Paths are relative to `A3A/addons/`. Line numbers are as of commit `a6212ef39`.
@@ -91,7 +91,8 @@ A3A/addons/ase/                       new addon, CfgPatches A3A_ase, requires A3
     budget/    fn_budgetWeights, fn_budgetIncome, fn_budgetTick, fn_budgetSync, fn_budgetAvailable, fn_spendMul
     response/  fn_planResponse (deterministic), fn_reserveResponse, fn_dispatch, fn_rungPolice + fn_policeRoutine (HC),
                fn_rungQRF (rungs 2-4), fn_rungArea (rung 4)        fn_rungHQRaid (rung 5)
-    stealth/   fn_trackBody, fn_bodyScan, fn_policeSweep
+    stealth/   fn_isQuietKill, fn_onQuietKill, fn_bodyScan, fn_bodyResolve, fn_onCivFiredNear
+               (police sweep: response/fn_policeRoutine, fn_policeEvaluate, fn_policeEscalate)
     domains/   fn_domainAdd, fn_domainTick, fn_doctrine, fn_applyAir, fn_applyLogistics, fn_applyBase, fn_applyCOIN, fn_applyAsym
     perf/      fn_fpsSample, fn_fpsReport (HC), fn_perfTier, fn_patrolMul
     llm/       fn_llmRequest, fn_llmCallback, fn_llmValidate
@@ -198,13 +199,27 @@ activeResponses (+cooldown, +ledger charge) ─► completion: group dead, timeo
 ```
 
 ### 5.2 Stealth: quiet kill (D-4, D-5)
-- **Suppressed kill test:** `fn_isQuietKill` runs on the victim's owner, inside the `enemyUnitKilledEH` hook. The kill counts as suppressed when all of the following hold:
-  1. The killer is a rebel infantry unit, not in a vehicle.
-  2. Reading the killer's current muzzle from `weaponAccessories`, the config `CfgWeapons >> muzzle >> ItemInfo >> AmmoCoef >> audibleFire` is ≤ `A3U_ASE_suppressedAudible` (0.3). The fork's existing `ItemInfo type == 101` check is an accepted fallback when `AmmoCoef` is missing.
-  3. No unit on the victim's side, within `A3U_ASE_noticeRadius` (35 m), has `checkVisibility` > 0.3 to the victim or to the killer. That unit would have seen the kill.
-- **Quiet kill:** the hook skips `AIreactOnKill`, the aggression bump, the city-support change and the captive strip. Garrison bookkeeping, resource accounting and `postmortem` are **not** skipped. The aggression is stored as deferred aggression on a body entry, and a `QUIET_KILL` incident is raised with HEAT ×0.2.
-- **Body scan:** every 10 s, for each tracked body, the scan looks at same-side units within `A3U_ASE_bodySpotRadius` (120 m). If any has `checkVisibility` > 0.3, the scan raises `BODY_FOUND` at the body, applies the deferred aggression, calls `addRecentDamage`, and makes the finder group call support (the upstream `callForSupport`, routed to the group owner). The entry is then removed.
-- **Cleanup:** bodies deleted by the GC, by the despawn queue, or by marker despawn drop out on `isNull` and are counted as "never found".
+As implemented in Phase 5 (`functions/stealth/`, flag `A3U_ASE_stealth`).
+
+**Suppressed kill test** (`fn_isQuietKill`). It runs on the victim's owner (server or HC), inside the `fn_enemyUnitKilledEH` ASE hook. A kill is quiet when all of these hold:
+1. **Victim:** an armed Occupant or Invader soldier, not a rival. Unarmed or surrendered victims are never quiet, so executions keep the upstream reaction (D-42).
+2. **Killer:** a rebel on foot.
+3. **Suppressor:** the killer's current weapon has a muzzle device whose `CfgWeapons >> muzzle >> ItemInfo >> AmmoCoef >> audibleFire` is ≤ `A3U_ASE_suppressedAudible` (0.3; vanilla suppressors are about 0.04). When `AmmoCoef` is missing, the fork's `ItemInfo type == 101` test (from `fn_initClient`) is used instead.
+4. **No witness:** no other living, conscious unit of the victim's side within `A3U_ASE_noticeRadius` (35 m) has `checkVisibility` > 0.3 from its eyes to the victim or to the killer.
+
+**What a quiet kill skips:**
+- The hook skips `AIreactOnKill`, the captive strip, and, for armed victims, the city-support change and the aggression bump.
+- It does **not** skip score, rating, garrison bookkeeping, resource accounting or `postmortem`.
+- The owner sends `A3U_ASE_fnc_onQuietKill` to the server. That tags the body, tracks it as `[body, side, pos, killTime, killer, deferred]`, and raises `QUIET_KILL` (HEAT base 0.4, which is ×0.2 of a normal kill; value 0; not dispatched).
+
+**Server-side kill pass:** while stealth is on, ASE's own `EntityKilled` handling of infantry killed by someone on foot runs `ASE_QUIET_DEFER` (2 s) late. A body tagged by then is ignored, so there is no `KILL_INF`, no ambush count and no base-assault count (D-43).
+
+**Body scan** (`fn_bodyScan`, every 10 s, server). A tracked body is found when a living, conscious unit of its side within `A3U_ASE_bodySpotRadius` (120 m) has `checkVisibility` > 0.3 to the corpse's torso (`spine3`, D-44). The find (`fn_bodyResolve`):
+- raises `BODY_FOUND` at the body (dispatched, and policing business, so a town gets police);
+- applies the deferred upstream reaction: aggression `[side, 0.5, 45 min]` and city support `[-1, 1]`;
+- runs upstream `A3A_fnc_AIreactOnKill` for the finder's group on its owner, giving recent damage, a support call against the killer, and local artillery (D-46).
+
+**Cleanup:** bodies that are deleted (GC, despawn), older than `A3U_ASE_bodyTimeout` (30 min), or pushed out by the 40-body cap count as "never found". Nothing is applied for them (D-45). Tracked bodies are transient and are not saved (D-8).
 
 ### 5.3 Response ladder
 As implemented in Phase 2 (`functions/response/`). Costs are multiples of `A3A_balanceVehicleCost` (V, about 110-200 depending on war tier) so they scale with upstream's economy (D-22). The numbers are macros in `ase/script_component.hpp`.
@@ -212,7 +227,7 @@ As implemented in Phase 2 (`functions/response/`). Costs are multiples of `A3A_b
 | Rung | Name | Mechanism (existing fn) | Threshold | Cost | Cooldown | Cap per region | Slot held |
 |---|---|---|---|---|---|---|---|
 | 0 | Log only | — | — | 0 | — | — | — |
-| 1 | Police | `fn_rungPolice`: base from `availableBasesLand`, then `fn_policeRoutine` on the least-loaded HC via `A3A_fnc_scheduler`. It spawns one car with upstream `createAttackVehicle` (upstream QRF drive, dismount and search behaviour). Town context only, and needs `A3U_ASE_police`. Forensic sweep: Phase 5. | 0.8 | 0.25 V | 5 min | 1 | 15 min |
+| 1 | Police | `fn_rungPolice`: base from `availableBasesLand`, then `fn_policeRoutine` on the least-loaded HC via `A3A_fnc_scheduler`. It spawns one car with upstream `createAttackVehicle` (upstream QRF drive, dismount and search behaviour). Town context only, and needs `A3U_ASE_police`. Forensic sweep and escalation: 5.7. | 0.8 | 0.25 V | 5 min | 1 | 15 min |
 | 2 | Light patrol | `createSupport "QRFLAND"` sized to 1 vehicle | 3 | 1 V | 8 min | 2 | 30 min |
 | 3 | Heavy QRF | `createSupport "QRFLAND"` sized to 2 vehicles, falling back to `QRFAIR` | 6 | 2 V | 15 min | 1 | 45 min |
 | 4 | Combined arms | 3-vehicle QRF (as rung 3) plus one AREA support: `MORTAR`, then `ARTILLERY`, then `HOWITZER` | 10 | 3.5 V | 25 min | 1 | 45 min |
@@ -246,7 +261,7 @@ A tier is entered at its threshold and left only when HEAT falls 5 below it (hys
 | Tier | HEAT | Behaviour (implemented in Phase 3 unless marked) |
 |---|---|---|
 | 0 Routine | <20 | Ladder at most rung 2 (rungs 3 and 4 refused). |
-| 1 Alert | 20-40 | A town incident always gets at least police: rung 1's score threshold is waived. *Phase 5:* police sweeps last longer. |
+| 1 Alert | 20-40 | A town incident always gets at least police: rung 1's score threshold is waived. Police sweeps last ×1.5 (5.7). |
 | 2 Targeted | 40-60 | The response score is ×1.25. *Phase 5/6:* search sweeps around recent incidents (COIN L2 machinery). |
 | 3 Lockdown | 60-80 | Undercover checkpoint rolls in the region get +20 points. `A3U_ASE_lockdownMarkers` lists every marker of every Lockdown-or-higher region, and is the only client-visible ASE value. It is broadcast only when it changes, and the `fn_goUndercover` hook reads it (D-32). *Phase 6:* roadblock spawns get one extra group (logistics L3 code). |
 | 4 Hunt | ≥80 | HQ discovery is active and rung 5 becomes legal. |
@@ -281,14 +296,17 @@ A tier is entered at its threshold and left only when HEAT falls 5 below it (hys
 | Asymmetric | `EXPLOSIVE`, `AMBUSH` | Indirect fire on the ambush origin (`MORTAR`, then `ARTILLERY`, then `HOWITZER`) | Counter-drone: when rebel UAVs are within 2 km of the region's units, reveal them to groups that have AA (`vehiclesAA`/`staticAA` crews, `groupTierAA`), and spawn one `vehiclesAA` with a patrol near the base | Ambush sites are pushed into the upstream `killZones` | → reveal-only → skip |
 
 ### 5.7 Law enforcement (police phase)
-1. **Trigger:** a `GUNFIRE_TOWN` incident. It comes from a hook in `fn_civilianFiredNearEH.sqf` on the civilian's owner, throttled per town to once every 60 s, from a kill inside a city area, or from `KILL_CIV`. It only applies to towns not held by rebels.
-2. Ladder rung 1 spawns police. The fallback order is `groupPoliceOfficers`, then `groupsMilitiaSmall`, then skip straight to rung 2.
-3. **Sweep:** the police group gets `SAD` waypoints around the incident within 150 m. The sweep lasts `A3U_ASE_sweepTime` (6 min), via `remoteExec` to the group owner.
-4. **Evaluation:** every 20 s the server evaluates the sweep. The `knowsAbout` check is done on the group owner and returned (D-10).
-   - **Rebels found** means a police `knowsAbout` above 1.5 on a rebel within 200 m.
-   - **Casualties** means a police unit lost.
-   - **Evidence** is the sum of `BODY_FOUND` and `QUIET_KILL` incidents within 300 m in the last 30 min, plus shell-casing proxies (incident count). It counts once it is ≥ `A3U_ASE_evidenceThreshold`.
-5. **Outcome:** any of the three escalates with a rung 3 response at the same position, plus a HEAT bump. A timeout with nothing found lets the police RTB, and HEAT drops by 5.
+As implemented in Phase 5 (flag `A3U_ASE_police`).
+
+1. **Trigger:** policing incidents.
+   - **`GUNFIRE_TOWN`:** comes from the ASE hook in patcom `fn_civilianFiredNearEH`, on the civilian's owner. The two `FiredNear` registrations now pass the firer (D-47). Only rebel firers are sent to the server. The server reports when the civilian stands in a town not held by rebels, at most once per town per `A3U_ASE_townGunfireCooldown` (60 s).
+   - **Other policing types:** `KILL_CIV`, `KILL_POLICE` and `BODY_FOUND`, plus any incident inside an enemy-held town.
+2. **Police:** ladder rung 1 (`fn_rungPolice`) sends one police car through upstream `createAttackVehicle`, with the cargo being `groupPoliceOfficers` if the faction has them, else the vehicle's normal crew. With no police, militia or light vehicle at all, the rung is unavailable and the planner's next legal rung applies.
+3. **Sweep:** `fn_policeRoutine` runs on the police group's owner. Once a police unit is within 200 m of the incident, both groups get a cycle of 3 `SAD` waypoints within 150 m of it, for `A3U_ASE_sweepTime` (6 min). The sweep is ×1.5 in a region at HEAT Alert or higher, and capped at the response duration minus 2 min (D-49).
+4. **Evaluation:** every 20 s the owner checks for rebels found (a police `knowsAbout` > 1.5 on a rebel within 200 m) and for police lost. It reports to the server's `fn_policeEvaluate`, which adds the **evidence** check (D-48): `2 × (BODY_FOUND + QUIET_KILL) + other incidents` of the side within 300 m in the last 30 min, against `A3U_ASE_evidenceThreshold` (3). Incident count stands in for shell casings.
+5. **Outcome:** each sweep is judged once.
+   - **Any hit:** escalates via `fn_policeEscalate` and adds HEAT +5. Escalation sends a rung 3 heavy QRF at the sweep position, or rung 2 if rung 3 cannot be afforded. The planner is bypassed, but the global cap, the defence pool and the region ledger still apply. The TROOPS dedupe is skipped, because the police's own strike would always match.
+   - **Sweep ends with nothing found:** HEAT −5, and the police return to base.
 
 ### 5.8 FPS-scaled patrols
 - **Samples:** the server takes `diag_fps` every 5 s into an EMA with α = 0.2. Each HC runs the same sampler and reports its EMA every 15 s via `remoteExec` to the server, from the ASE `XEH_postInit` on `!hasInterface && !isServer`.
@@ -365,13 +383,13 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 
 | File | Hook |
 |---|---|
-| `core/functions/EventHandler/fn_enemyUnitKilledEH.sqf` | Quiet-kill gate around `AIreactOnKill` and aggression (Phase 5). Incident reporting does **not** need it (D-20). |
+| `core/functions/EventHandler/fn_enemyUnitKilledEH.sqf` | Quiet-kill gate: `_aseQuiet` (false unless master + stealth + `fn_isQuietKill`) skips `AIreactOnKill`, the captive strip, and the armed-victim city-support/aggression; sends `onQuietKill`. Incident reporting does **not** need it (D-20). **Done, Phase 5.** |
 | ~~`core/functions/CREATE/fn_vehKilledOrCaptured.sqf`~~ | Not needed: vehicle incidents come from ASE's own server `EntityKilled` EH (D-20). |
 | `core/functions/CREATE/fn_AIVEHinit.sqf` | Record the last projectile in the existing HandleDamage (explosive detection, moved to Phase 6, D-24) |
 | `core/functions/Supports/fn_maxDefenceSpend.sqf` | `_maxSpendLoc *= A3U_ASE_fnc_spendMul`, ground branch only. Not called at all while the master switch is off. **Done, Phase 4.** |
 | `core/functions/CREATE/fn_reinforcementsAI.sqf` | Patrol multiplier at l.133; `_forceTier` for Base doctrine |
 | `scrt/Location/fn_location_createPatrols.sqf` | Patrol multiplier |
-| `patcom/functions/Civilian/fn_civilianFiredNearEH.sqf` | `GUNFIRE_TOWN` report (throttled) |
+| `patcom/functions/Civilian/fn_civilianFiredNearEH.sqf` + `fn_civilianInitEH.sqf` | The `FiredNear` lambdas pass the firer (optional 4th param). Rebel fire is sent to `A3U_ASE_fnc_onCivFiredNear` only while ASE is on. **Done, Phase 5.** |
 | `core/functions/Undercover/fn_goUndercover.sqf` | Lockdown checkpoint roll: +20 when the base is in `A3U_ASE_lockdownMarkers`, which is never set while ASE is off. **Done, Phase 3.** |
 | `core/functions/Missions/fn_convoy.sqf` | Tag convoy vehicles `A3U_ASE_convoy` (only while ASE is on) so a kill is `CONVOY_HIT`. **Done, Phase 2.** Logistics L1 escort (Phase 6). |
 | `core/functions/init/fn_initVarUltimate.sqf` | Pointer comment only (Q1 = a). **Done, Phase 1.** |
@@ -390,7 +408,7 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 | 2 | Incident detection and classification, response ladder (rungs 0-4), dedupe. **Done** (self-test 85/85; in-game checklist pending) | Debug snippets fake incidents; the expected rung is dispatched through upstream functions |
 | 3 | HEAT, tiers, HQ search narrowing, rung 5. **Done** (self-test 111/111; in-game checklist pending) | `setHeat 80` snippet → tier 4 → `A3A_curHQInfo` rises only near the HQ |
 | 4 | Regional budgets + `spendMul` hook. **Done** (self-test 130/130; in-game checklist pending) | Capture an airport (debug) → region income drops; drained ledger → smaller upstream spend |
-| 5 | Stealth + police | Suppressed kill near no witnesses → no support call; patrol sees body → `BODY_FOUND` |
+| 5 | Stealth + police. **Done** (self-test 150/150; in-game checklist pending) | Suppressed kill near no witnesses → no support call; patrol sees body → `BODY_FOUND` |
 | 6 | 5 domains + doctrine effects | Each level reachable via snippet; each fallback exercised on a minimal faction |
 | 7 | FPS tiers, patrol scaling, base and roadblock auto-QRF | Forced-FPS snippet switches tiers with hysteresis |
 | 8 | Rust extension + SQF bridge | Game playable without the DLL; timeout and invalid-JSON fallbacks |
@@ -447,6 +465,14 @@ The order is the prompt's order, except that the domains (6) come after stealth 
 | D-39 | A side's ledgers start at 70% of their cap | At 70%, `spendMul` is 0.99 with the defaults, so enabling budgets on a running campaign does not suddenly change upstream spending. |
 | D-40 | The `spendMul` hook covers the ground branch only; anti-air spending is unchanged | Upstream already limits anti-air spending globally (30% of max) and per target. The ledger is about regional ground presence. |
 | D-41 | A reserved ASE response holds its planned cost against the ledger until its dispatch has spent | The dispatch is scheduled, so without the hold several incidents in a row could all pass the budget check before the first spend lands. |
+| D-42 | Unarmed or surrendered victims are never quiet kills | Upstream treats executing a surrendered unit as a +20 aggression atrocity. Letting a suppressor hide it would turn the stealth system into an exploit. |
+| D-43 | While stealth is on, the server's own infantry-kill pass runs 2 s late, and skips bodies the owner has tagged as quiet | Only the victim's owner judges the quiet test, the one source of truth for the upstream reaction it suppresses. The owner's tag reaches the server well within 2 s, and the delay is invisible to the ladder's 60-300 s windows. |
+| D-44 | Body spotting looks at the corpse's `spine3` selection, and any qualifying viewer finds the body (no dice roll) | Points near the ground are hidden by grass and clutter: measured visibility was 0.16 at 12 m in the open. The torso follows the ragdoll and gives a clear yes/no. Deterministic detection is testable, and the radius already tunes it. |
+| D-45 | Bodies that time out, are deleted, or are pushed out by the 40-body cap count as "never found": no deferred aggression and no city-support change | That is the reward for a clean stealth kill, and it matches the design's "dropped by GC = never found". |
+| D-46 | The finder's reaction is upstream `AIreactOnKill`, run for the finder's group on its owner | It is exactly what the kill would have triggered: recent damage, a support call against the killer, and local artillery that uses the side's real knowledge. There is no new reaction code to balance. |
+| D-47 | The `FiredNear` lambdas in patcom pass the firer as an optional 4th parameter to `fn_civilianFiredNearEH` | The firer is needed to ignore enemy fire, and the handler only received the unit. The optional parameter keeps every other caller valid. |
+| D-48 | Police evidence counts bodies found and quiet kills ×2 and other incidents ×1 (300 m, 30 min, threshold 3). Escalation is rung 3, falling back to rung 2, and bypasses the planner and the TROOPS dedupe. | There are no shell casings to count. The incident buffer is the proxy the design allowed for. The police's own TROOPS strike would always block the dedupe. |
+| D-49 | The sweep starts when a police unit is within 200 m, uses a 3-waypoint `SAD` cycle within 150 m, and is capped at the response duration minus 2 min | The upstream QRF waypoints bring the car in. The sweep then replaces them, and the cap leaves time for the return to base. |
 
 ## 12. Maintainer answers (2026-12-01)
 

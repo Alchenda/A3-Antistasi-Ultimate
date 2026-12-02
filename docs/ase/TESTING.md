@@ -163,3 +163,42 @@ Same setup as Phase 2. The dump's region line now shows `budget[occ inv]=[o,i] c
 | 4.7 | Charging: after any support is sent, run the dump | The caller region's ledger dropped by its cost. The RPT debug log has `ASE budget: spend N charged to region ...`. |
 | 4.8 | Save, reload and dump | The ledgers and `wStart` are unchanged. |
 | 4.9 | Turn budgets off (Addon Options), then repeat 4.4 | No `spendMul` lines appear, the ledgers freeze, and support behaves exactly as upstream. |
+
+---
+
+## Phase 5: stealth, bodies, town gunfire, police sweeps
+
+### Automated (`run_selftest.ps1`), last result 150/150 PASS (Phases 1-5)
+- **Quiet test:** a real MX with `muzzle_snds_H` (audibleFire 0.04) and no witness gives a quiet kill. It is not quiet with a witness within 6 m, with no suppressor, with an unarmed victim, or with a non-rebel killer.
+- **Server kill pass:**
+  - Stealth on: it is deferred by 2 s, a tagged body raises nothing, and an untagged body raises `KILL_INF` after the delay.
+  - Stealth off: it runs immediately.
+- **Real upstream `A3A_fnc_enemyUnitKilledEH`:** a quiet kill gives a tracked body, `QUIET_KILL` and the tag. The hook condition is false with the master switch off.
+- **Body scan:**
+  - A body nobody can see stays hidden.
+  - A soldier 12 m away finds it, giving `BODY_FOUND` and resolving the body.
+  - Timed-out and deleted bodies count as never found.
+  - The 40-body cap holds.
+- **Town gunfire:** `GUNFIRE_TOWN` for an Occupant town, throttled per town. Enemy firers are ignored, and so is everything with the police flag off.
+- **Police judgement:**
+  - Continue, then a quiet ending (HEAT −5), then closed.
+  - Rebels found or police lost escalate (HEAT +5).
+  - Evidence of 2 + 1 escalates.
+  - Escalation with an empty defence pool is refused.
+- **Not covered automatically:** the deferred aggression and city support, the finder's `AIreactOnKill`, and the police waypoints and driving (these need a running campaign).
+
+### In-game checklist
+Same setup as Phase 2. Use debug logging and dump with `[] remoteExec ["A3U_ASE_fnc_debugDump", 2];`. The dump now shows the tracked bodies and the judged police sweeps.
+
+| # | Do | Expect |
+|---|---|---|
+| 5.1 | With a suppressed rifle, kill a lone sentry from cover (nobody else within 35 m can see you or him) | No support call or artillery follows, and you stay undercover if you were. The dump lists one tracked body, and the RPT has `ASE stealth: quiet kill`. |
+| 5.2 | Same, but unsuppressed, or with his buddy watching | The normal upstream reaction, and the dump shows no body. |
+| 5.3 | After 5.1, let a patrol walk within sight of the body, or wait for one | `ASE stealth: body found ... by <class>`. A `BODY_FOUND` incident follows. The finder's group calls support against you, and aggression rises a little. |
+| 5.4 | After 5.1, hide nearby for 30+ min (or set `A3U_ASE_bodyTimeout` to 5) | The body drops as "never found". There is no aggression and no reaction. |
+| 5.5 | Fire a few shots near civilians in an enemy-held town | `GUNFIRE_TOWN` appears in the dump, at most once a minute per town. With the ladder on, a police car comes (rung 1). |
+| 5.6 | Let the police arrive | The RPT has `ASE police ...: sweeping for 360 s`, and the police search around the spot on foot and by car. |
+| 5.7 | Stay hidden far away during the sweep | After about 6 min: `sweep found nothing ... standing down`. The police return to base, and the region's HEAT drops by 5. |
+| 5.8 | Let the police see you, or shoot one | `sweep escalates (rebels found)` or `(police lost)`, then `ASE response #N: rung 3` (if affordable) and HEAT +5. |
+| 5.9 | Evidence: make 2 quiet kills whose bodies are found near a town, then trigger police there | `sweep escalates (evidence N)`. |
+| 5.10 | Turn stealth off (Addon Options), then repeat 5.1 | The normal upstream reaction, and no body is tracked. |

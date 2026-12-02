@@ -54,7 +54,8 @@ _lines pushBack format ["HQ knowledge occ=%1 inv=%2 (1 = HQ attackable) | Synd_H
 private _inc = _state get "incidents";
 _lines pushBack format ["incidents (buffered %1) last 5:", count _inc];
 { _lines pushBack format ["   %1", _x] } forEach (_inc select [(count _inc - 5) max 0, 5]);
-_lines pushBack format ["tracked bodies: %1", count (_state get "bodies")];
+_lines pushBack format ["tracked bodies: %1 (found %2 never found %3) | police sweeps judged %4", count (_state get "bodies"), _state getOrDefault ["bodiesFound", 0], _state getOrDefault ["bodiesLost", 0], _state getOrDefault ["policeSweeps", createHashMap]];
+{ _lines pushBack format ["   body %1 side %2 at %3 age %4 s", typeOf (_x select 0), _x select 1, (_x select 2) apply { round _x }, round (serverTime - (_x select 3))] } forEach (_state get "bodies");
 _lines pushBack format ["active responses (%1):", count (_state get "activeResponses")];
 { _lines pushBack format ["   %1", _x] } forEach (_state get "activeResponses");
 _lines pushBack "=== end ASE dump ===";

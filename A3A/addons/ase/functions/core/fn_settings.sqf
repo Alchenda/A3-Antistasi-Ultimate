@@ -121,3 +121,34 @@ _sub = [_cat, "6. Regional budgets"];
 ["A3U_ASE_budgetMulMax", "SLIDER",
     ["Full region spend multiplier", "Upstream support spending near a caller is multiplied by this when the region's ledger is full. A ledger at 70% gives about 1.0 with the defaults."],
     _sub, [1, 2, 1.2, 2], true, {}, false] call CBA_fnc_addSetting;
+
+// --------------------------------------------------------------------------- Stealth and police (Phase 5)
+_sub = [_cat, "7. Stealth and police"];
+
+["A3U_ASE_suppressedAudible", "SLIDER",
+    ["Suppressed: max audibility", "A muzzle device counts as a suppressor when its AmmoCoef audibleFire is at or below this (vanilla suppressors are about 0.04-0.1)."],
+    _sub, [0, 1, 0.3, 2], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_noticeRadius", "SLIDER",
+    ["Witness radius (m)", "A suppressed kill is quiet only when no enemy within this radius can see the victim or the killer."],
+    _sub, [10, 100, 35, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_bodySpotRadius", "SLIDER",
+    ["Body spotting radius (m)", "Enemy units within this distance that can see a quiet-kill body find it and raise the alarm."],
+    _sub, [30, 300, 120, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_bodyTimeout", "SLIDER",
+    ["Body tracking time (min)", "A body nobody finds within this time is never found."],
+    _sub, [5, 120, 30, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_townGunfireCooldown", "SLIDER",
+    ["Town gunfire report interval (s)", "Each town reports rebel gunfire near civilians at most once per this interval."],
+    _sub, [15, 300, 60, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_sweepTime", "SLIDER",
+    ["Police sweep time (min)", "How long police search around an incident after arriving (x1.5 in regions at HEAT Alert or above)."],
+    _sub, [2, 20, 6, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_evidenceThreshold", "SLIDER",
+    ["Police evidence threshold", "Police escalate to a heavy QRF when the evidence near the sweep reaches this: bodies found and quiet kills count 2, other incidents 1 (last 30 min, 300 m)."],
+    _sub, [1, 10, 3, 0], true, {}, false] call CBA_fnc_addSetting;

@@ -40,5 +40,10 @@ private _name = format ["ASEPOLICE%1", A3A_supportCount];
 A3A_supportSpends pushBack [_side, _pos, _pos, _cost, time];
 A3A_supportStrikes pushBack [_side, "TROOPS", _pos, time + _duration, _duration, _cost];
 
-[[_name, _side, _base, _pos, _vehType, _troopType, _cost, _duration], "A3U_ASE_fnc_policeRoutine"] call A3A_fnc_scheduler;
+// Sweep length: A3U_ASE_sweepTime, x1.5 in a region at HEAT Alert or above (DESIGN.md 5.5)
+private _sweep = 60 * (missionNamespace getVariable ["A3U_ASE_sweepTime", 6]);
+if (ASE_FLAG("A3U_ASE_heat") && { (((ASE_STATE get "regions") getOrDefault [[_pos] call A3U_ASE_fnc_regionOf, createHashMap]) getOrDefault ["tier", 0]) >= 1 }) then { _sweep = _sweep * 1.5 };
+_sweep = _sweep min (_duration - 120);
+
+[[_name, _side, _base, _pos, _vehType, _troopType, _cost, _duration, _sweep], "A3U_ASE_fnc_policeRoutine"] call A3A_fnc_scheduler;
 _name
