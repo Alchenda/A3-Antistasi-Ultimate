@@ -1,6 +1,6 @@
 # Adaptive Strategy Engine (ASE): Design
 
-Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5), 4 (regional budgets), 5 (stealth, bodies, police sweeps), 6 (domains and doctrine), 7 (FPS-scaled patrols, auto-QRF) and 8 (LLM advisor extension and bridge) are implemented.** The runtime self-test passes 203/203 on a local dedicated server. The in-game checklists are in `TESTING.md` and still pending.
+Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5), 4 (regional budgets), 5 (stealth, bodies, police sweeps), 6 (domains and doctrine), 7 (FPS-scaled patrols, auto-QRF) and 8 (LLM advisor extension and bridge) are implemented, and Phase 9 (documentation) is done.** The runtime self-test passes 203/203 on a local dedicated server, and the extension's `cargo test` 6/6. The in-game checklists are in `TESTING.md` and still pending; until they pass, the master switch stays off by default (D-13). `README.md` is the entry point.
 Branch: `feature/ase`, cut from `feature/ai-audit-implementation` because the fork's 12.4.x AI work lives there.
 
 Paths are relative to `A3A/addons/`. Line numbers are as of commit `a6212ef39`.
@@ -73,6 +73,15 @@ Legend: **E** = exists, **P** = partial, **M** = missing.
 | X1 | Feature flag per system; all off means upstream behaviour | — | — | §7. |
 | X2 | Debug toggle and server state dump | P | Log macros only | `A3U_ASE_fnc_debugDump` (Phase 1). |
 
+**Outcome (Phases 1-8).** Every row is implemented. These are the deviations from the plan above, each with its decision:
+- **1.1 Air L2** reveals the shooters to nearby groups; upstream has no UAV support (D-53).
+- **1.2 Logistics L2** is a second ground escort, not an air escort (D-59).
+- **1.3 Base** adds detachment groups at a spawning base instead of a garrison tier floor (D-50).
+- **1.5 Asymmetric L2** counter-drone is reveal-only (D-54). Explosive detection covers vehicles only (D-55).
+- **4.3 Bodies:** the cap is 40 (`ASE_BODY_CAP`). A body the GC deletes counts as never found, so the GC needs no hook (D-12, D-45).
+- **5.2 Simulation:** the DYNAMIC tier lowers patrol counts but does not switch on the engine's dynamic simulation (D-60).
+- **2.3 LLM:** the key file sits in the server's working directory, not next to the DLL (D-67).
+
 ---
 
 ## 3. Architecture
@@ -125,8 +134,8 @@ All state is server-only. "Saved" means it is written under the `A3U_ASE_state` 
 | region.`cooldowns` | hashmap rung → serverTime | server | **no**, reset on load (D-7) | 6 |
 | `globalDomains` / `globalDoctrine` | 5 numbers / 5 ints | server | yes | — |
 | `hqSearch` | per side `[centroidXY, radius, weight]` | server | yes | fixed size |
-| `incidents` | ring buffer of `[t, type, pos, sev, regionId]` | server | **no** (D-8) | `A3U_ASE_incidentCap` = 50 |
-| `bodies` | ring buffer of `[body, pos, side, t, deferredAggro]` | server | **no**: bodies are not saved by Antistasi either | `A3U_ASE_bodyCap` = 30 |
+| `incidents` | ring buffer of incident records (4.1) | server | **no** (D-8) | `ASE_INCIDENT_CAP` = 50 |
+| `bodies` | ring buffer of `[body, side, pos, t, killer, deferred]` | server | **no**: bodies are not saved by Antistasi either | `ASE_BODY_CAP` = 40 |
 | `activeResponses` | array of `[id, rung, regionId, side, pos, ref, endTime, budgetHold]` | server | **no**: in-flight responses are discarded, as upstream supports are | `A3U_ASE_maxConcurrent` (global) and per region |
 | `fps` | `[serverEMA, hcOwner → [EMA, t], tier, tierSince, effectiveFps]` | server | no | number of HCs |
 | `baseQRF` / `lastCrit` | marker → cooldown end / last auto-QRF decision `[site, reason]` | server | no | number of markers |
@@ -377,19 +386,19 @@ As implemented in Phase 7 (flag `A3U_ASE_autoQRF`, `fn_baseCritCheck`).
 ## 7. Feature flags and settings plan
 
 The master flag `A3U_ASE_enabled` and the per-system flags are listed below. With every flag off, the following holds:
-- No ASE event handlers are registered.
-- No loops or ticks start.
+- On the server, only the save and load handlers exist (they pass saved ASE data through untouched, D-11). No other ASE event handler, loop or tick starts.
+- On a headless client, a `SPAWN_LOCATION` handler and the 5 s FPS timer are registered; both return at once while the master switch is off.
 - Every upstream hook collapses to `if (A3U_ASE_x) then {...}`. That is a variable read with no side effects.
 - `spendMul` returns 1.
 
-| Flag | Default (proposed) |
+| Flag | Default |
 |---|---|
 | `A3U_ASE_enabled` (master) | **false** until the in-game smoke test passes (D-13) |
 | `_domains`, `_budgets`, `_heat`, `_stealth`, `_police`, `_perfPatrols`, `_autoQRF` | true (only effective while the master flag is on) |
 | `_llm` | false |
 | `_debug` | false |
 
-CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGlobal = true`, except that the API key is **not** a CBA setting (D-14). The full table goes in `SETTINGS.md`. See **Q1** for how this interacts with the `fn_initVarUltimate.sqf` convention.
+CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGlobal = true`, except that the API key is **not** a CBA setting (D-14). The full table is in `SETTINGS.md`. See **Q1** for how this interacts with the `fn_initVarUltimate.sqf` convention.
 
 ---
 
@@ -407,7 +416,7 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 
 ---
 
-## 9. Upstream files touched (planned hooks, each marked `// ASE hook: <reason>`)
+## 9. Upstream files touched (each hook marked `// ASE hook: <reason>`)
 
 | File | Hook |
 |---|---|
@@ -440,7 +449,7 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 | 6 | 5 domains + doctrine effects. **Done** (self-test 170/170; in-game checklist pending) | Each level reachable via snippet; each fallback exercised on a minimal faction |
 | 7 | FPS tiers, patrol scaling, base and roadblock auto-QRF. **Done** (self-test 186/186; in-game checklist pending) | Forced-FPS snippet switches tiers with hysteresis |
 | 8 | Rust extension + SQF bridge. **Done** (cargo tests 6/6; self-test 203/203 with the real DLL in test mode; a real OpenRouter call is pending) | Game playable without the DLL; timeout and invalid-JSON fallbacks |
-| 9 | Docs: SETTINGS, TESTING, LLM, final summary | — |
+| 9 | Docs: SETTINGS, TESTING, LLM, README (final summary). **Done** | — |
 
 The order is the prompt's order, except that the domains (6) come after stealth and police (5). Two domain effects (COIN L2 sweeps and the explosive detector) reuse Phase 5 machinery.
 

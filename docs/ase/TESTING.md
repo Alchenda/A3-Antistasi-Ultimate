@@ -10,6 +10,14 @@ There are two layers.
 
 **RPT gate for every phase:** after loading a campaign with ASE **on** and again with ASE **off**, the server RPT (`%LOCALAPPDATA%\Arma 3\*.rpt`, or the dedicated server's `-profiles` folder) must contain no `Error in expression` / `File x\A3A\addons\ase\...` lines. The only accepted error is the vanilla `A3\modules_f\HC\data\scripts\hc.sqf` one, which comes from BIS.
 
+## Before turning ASE on by default (D-13)
+
+1. `Tools\ase_selftest\run_selftest.ps1` passes (203/203) and `cargo test` in `extensions\ase_llm` passes (6/6).
+2. Build with `buildAddons.ps1` (Arma closed) and pass the RPT gate with ASE on and off.
+3. Work through the in-game checklists of Phases 1 to 7. Phase 8 is only needed if you use the advisor.
+4. Play one session with everything on and debug logging on, then read the `ASE` lines in the server RPT.
+5. Then switch `A3U_ASE_enabled` to default true in `fn_settings.sqf`.
+
 ---
 
 ## Phase 1: core framework

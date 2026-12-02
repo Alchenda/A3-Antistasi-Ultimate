@@ -7,7 +7,7 @@ In game you'll find them under **Options → Addon Options → `[Antistasi Ultim
 - **Effective value of a system flag:** a system flag only takes effect while `A3U_ASE_enabled` is on.
 - **Restart:** settings marked *Restart* take effect at the next mission start.
 
-This file grows with each phase. The table lists what exists now.
+All 51 settings are listed below, in the order of the Addon Options sections.
 
 ## 1. General
 
@@ -30,7 +30,6 @@ This file grows with each phase. The table lists what exists now.
 | `A3U_ASE_autoQRF` | true | Base and roadblock auto-QRF (7) |
 | `A3U_ASE_llm` | false | OpenRouter strategic advisor (8) |
 
-The flags for systems from later phases are registered now so that saved CBA presets stay stable. They do nothing until their phase lands.
 
 ## 3. Regions
 
