@@ -1147,6 +1147,113 @@ _st7 set ["baseQRF", createHashMap];
 A3U_ASE_ladder = true; A3U_ASE_heat = true; A3U_ASE_budgets = true; A3U_ASE_stealth = true; A3U_ASE_domains = true;
 A3U_ASE_perfPatrols = true; A3U_ASE_autoQRF = true;
 
+// ===================================================================== Phase 8: LLM advisor bridge
+A3U_ASE_ladder = false; A3U_ASE_heat = false; A3U_ASE_budgets = false; A3U_ASE_stealth = false; A3U_ASE_domains = false; A3U_ASE_autoQRF = false;
+A3U_ASE_llm = true;
+A3U_ASE_testNoDispatch = true;
+A3U_ASE_llmTimeout = 3; A3U_ASE_llmInterval = 10; A3U_ASE_llmMaxPerHour = 12; A3U_ASE_llmMaxTokens = 200;
+private _st8 = A3U_ASE_state;
+private _llm8 = _st8 get "llm";
+private _savedPool8 = missionNamespace getVariable ["A3A_resourcesDefenceOcc", "ASET_nil"];
+A3A_resourcesDefenceOcc = 1000;
+private _op8 = (outposts select { sidesX getVariable [_x, sideUnknown] == Occupants }) select 0;
+private _r8 = [_op8] call A3U_ASE_fnc_regionOf;
+private _rec8 = [serverTime, "KILL_VEH", markerPos _op8, Occupants, 1, 1, _r8, "test", []];
+private _opts8 = [[3, 220], [2, 110]];
+private _mkEntry = { [_rec8, 3, 220] call A3U_ASE_fnc_reserveResponse };
+private _fresh = { _llm8 set ["pending", createHashMap]; _llm8 set ["calls", []]; _llm8 set ["last", createHashMap]; _llm8 deleteAt "lastDecision" };
+private _decision = { _llm8 getOrDefault ["lastDecision", []] };
+
+["T700 advisor functions and settings", !isNil "A3U_ASE_fnc_llmResolve" && { (missionNamespace getVariable ["A3U_ASE_llmModel", ""]) isEqualTo "openai/gpt-4o-mini" }] call ASET_fnc_check;
+
+private _ver = ("ase_llm" callExtension ["version", []]) param [0, ""];
+private _hasDll = _ver isNotEqualTo "";
+format ["ase_llm extension: '%1'", _ver] call ASET_fnc_log;
+
+// prompt: valid JSON shape with the options and the default
+private _prompt = [_rec8, _opts8, 3] call A3U_ASE_fnc_llmPrompt;
+format ["prompt: %1", _prompt] call ASET_fnc_log;
+["T701 prompt lists the options and the default", ("""id"":""r3""" in _prompt) && { """id"":""r2""" in _prompt } && { """default"":""r3""" in _prompt } && { (_prompt select [0, 1]) == "{" }] call ASET_fnc_check;
+
+// validation (A3U_ASE_fnc_llmResolve) on hand-made pending requests
+call _fresh;
+private _e = call _mkEntry;
+(_llm8 get "pending") set ["v1", [_e, _rec8, _opts8, 3]];
+["v1", "r2", "", "0.90"] call A3U_ASE_fnc_llmResolve;
+["T702 a valid other option is taken (rung, hold and duration updated)", (call _decision) isEqualTo ["v1", 2, "chosen"] && { (_e select 1) == 2 } && { (_e select 7) == 110 } && { !("v1" in (_llm8 get "pending")) }] call ASET_fnc_check;
+_e = call _mkEntry;
+(_llm8 get "pending") set ["v2", [_e, _rec8, _opts8, 3]];
+["v2", "r4", "", "0.90"] call A3U_ASE_fnc_llmResolve;
+["T703 an option the planner did not offer is refused", ((call _decision) select 1) == 3 && { (_e select 1) == 3 }] call ASET_fnc_check;
+_e = call _mkEntry;
+(_llm8 get "pending") set ["v3", [_e, _rec8, [[3, 220], [4, 5000]], 3]];
+["v3", "r4", "", "0.90"] call A3U_ASE_fnc_llmResolve;
+["T704 an option no longer affordable is refused", ((call _decision) select 1) == 3 && { "affordable" in ((call _decision) select 2) }] call ASET_fnc_check;
+_e = call _mkEntry;
+(_llm8 get "pending") set ["v4", [_e, _rec8, _opts8, 3]];
+["v4", "", "timeout"] call A3U_ASE_fnc_llmResolve;
+["v4", "r2", "", "0.90"] call A3U_ASE_fnc_llmResolve;
+["T705 timeout -> default, and the late reply is dropped", (call _decision) isEqualTo ["v4", 3, "timeout"] && { (_e select 1) == 3 }] call ASET_fnc_check;
+["ase_llm", "result", "not an array"] call A3U_ASE_fnc_llmCallback;
+["ase_llm", "error", "[""v9"",""x""]"] call A3U_ASE_fnc_llmCallback;
+["T706 malformed and unknown callbacks change nothing", ((call _decision) select 0) == "v4"] call ASET_fnc_check;
+
+// no extension or no key: the advisor declines and the caller dispatches at once
+call _fresh;
+A3U_ASE_llmReady = nil;
+A3U_ASE_llmModel = "openai/gpt-4o-mini";
+private _took = [_rec8, _opts8, 3, call _mkEntry] call A3U_ASE_fnc_llmRequest;
+format ["no key: took %1 ready %2", _took, A3U_ASE_llmReady] call ASET_fnc_log;
+["T707 without the DLL or a key the deterministic plan is used at once", !_took && { !A3U_ASE_llmReady }] call ASET_fnc_check;
+
+if (!_hasDll) then { "T710-T716 skipped: ase_llm extension not built" call ASET_fnc_log } else {
+    // full asynchronous loop through the real extension in its test mode
+    A3U_ASE_llmReady = nil;
+    A3U_ASE_llmModel = "ase-test/choice:r2";
+    call _fresh;
+    _e = call _mkEntry;
+    _took = [_rec8, _opts8, 3, _e] call A3U_ASE_fnc_llmRequest;
+    private _t0 = diag_tickTime;
+    waitUntil { sleep 0.1; (call _decision) isNotEqualTo [] || { diag_tickTime - _t0 > 6 } };
+    format ["async: took %1 decision %2 after %3 s", _took, call _decision, (diag_tickTime - _t0) toFixed 1] call ASET_fnc_log;
+    ["T710 queued, answered through ExtensionCallback, choice applied", _took && { ((call _decision) select 1) == 2 } && { (_e select 1) == 2 }] call ASET_fnc_check;
+    _took = [_rec8, _opts8, 3, call _mkEntry] call A3U_ASE_fnc_llmRequest;
+    ["T711 per-region interval", !_took] call ASET_fnc_check;
+    {
+        _x params ["_model", "_want", "_tag"];
+        A3U_ASE_llmModel = _model;
+        call _fresh;
+        _e = call _mkEntry;
+        [_rec8, _opts8, 3, _e] call A3U_ASE_fnc_llmRequest;
+        _t0 = diag_tickTime;
+        waitUntil { sleep 0.1; (call _decision) isNotEqualTo [] || { diag_tickTime - _t0 > 8 } };
+        format ["%1: %2", _model, call _decision] call ASET_fnc_log;
+        [_tag, ((call _decision) select 1) == 3 && { _want in ((call _decision) select 2) }] call ASET_fnc_check;
+    } forEach [
+        ["ase-test/error", "error", "T712 extension error -> default"],
+        ["ase-test/garbage", "invalid json", "T713 invalid model output -> default"],
+        ["ase-test/choice:r7", "not an option", "T714 invented option -> default"],
+        ["ase-test/hang", "timeout", "T715 no answer -> default after the timeout"]
+    ];
+    call _fresh;
+    _llm8 set ["calls", [serverTime, serverTime, serverTime, serverTime, serverTime, serverTime, serverTime, serverTime, serverTime, serverTime, serverTime, serverTime]];
+    A3U_ASE_llmModel = "ase-test/choice:r2";
+    _took = [_rec8, _opts8, 3, call _mkEntry] call A3U_ASE_fnc_llmRequest;
+    ["T716 hourly limit", !_took] call ASET_fnc_check;
+};
+
+call _fresh;
+["T718 a single option is never offered", !([_rec8, [[2, 110]], 2, call _mkEntry] call A3U_ASE_fnc_llmRequest) && { (_llm8 get "calls") isEqualTo [] }] call ASET_fnc_check;
+A3U_ASE_llm = false;
+["T717 llm flag off: never asked", !([_rec8, _opts8, 3, call _mkEntry] call A3U_ASE_fnc_llmRequest) && { (_llm8 get "calls") isEqualTo [] }] call ASET_fnc_check;
+
+// restore
+_st8 set ["activeResponses", []];
+{ _y set ["cooldowns", createHashMap] } forEach (_st8 get "regions");
+A3A_resourcesDefenceOcc = [_savedPool8, nil] select (_savedPool8 isEqualTo "ASET_nil");
+A3U_ASE_testNoDispatch = nil; A3U_ASE_llmModel = "openai/gpt-4o-mini"; A3U_ASE_llmReady = nil;
+A3U_ASE_ladder = true; A3U_ASE_heat = true; A3U_ASE_budgets = true; A3U_ASE_stealth = true; A3U_ASE_domains = true; A3U_ASE_autoQRF = true;
+
 // leave the server as upstream again
 call ASET_fnc_reset;
 A3U_ASE_enabled = false;

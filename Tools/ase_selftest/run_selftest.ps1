@@ -40,6 +40,17 @@ foreach ($addon in Get-ChildItem (Join-Path $root "..\..\A3A\addons") -Directory
 & $hemtt armake pack -f (Join-Path $root "src") (Join-Path $modDir "asetest_main.pbo")
 if ($LASTEXITCODE -ne 0) { throw "packing the self-test addon failed" }
 
+# The ase_llm extension, if built (extensions\ase_llm: cargo build --release), in its test mode:
+# models "ase-test/..." answer locally, so no network and no key are involved. Any real key in
+# this shell is hidden from the test server.
+$dll = Join-Path $root "..\..\extensions\ase_llm\target\release\ase_llm.dll"
+$dllDest = Join-Path $work "@A3A-selftest\ase_llm_x64.dll"
+Remove-Item $dllDest -Force -ErrorAction SilentlyContinue
+if (Test-Path $dll) { Copy-Item $dll $dllDest -Force }
+$env:ASE_LLM_TEST = "1"
+$env:ASE_LLM_CONFIG = Join-Path $work "no-such-ase_llm.toml"
+Remove-Item Env:ASE_OPENROUTER_API_KEY -ErrorAction SilentlyContinue
+
 $cfg = Join-Path $work "server.cfg"
 @'
 hostname = "ase-selftest";
