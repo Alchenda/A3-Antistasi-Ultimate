@@ -166,6 +166,7 @@ private _dump = call A3U_ASE_fnc_debugDump;
 A3U_ASE_ladder = false;
 A3U_ASE_heat = false;
 A3U_ASE_budgets = false;
+A3U_ASE_stealth = false;
 private _st2 = A3U_ASE_state;
 private _clearInc = { _st2 set ["incidents", []] };
 private _lastInc = { private _l = _st2 get "incidents"; _l param [count _l - 1, []] };
@@ -690,6 +691,181 @@ private _rl8 = (A3U_ASE_state get "regions") get _rB;
 { _x params ["_n", "_v"]; missionNamespace setVariable [_n, [_v, nil] select (_v isEqualTo "ASET_nil")] } forEach _saved4;
 A3U_ASE_ladder = true;
 A3U_ASE_heat = true;
+
+// ===================================================================== Phase 5: stealth, bodies, town gunfire, police sweeps
+A3U_ASE_ladder = false; A3U_ASE_heat = false; A3U_ASE_budgets = false;
+A3U_ASE_stealth = true; A3U_ASE_police = true;
+A3U_ASE_suppressedAudible = 0.3; A3U_ASE_noticeRadius = 35; A3U_ASE_bodySpotRadius = 120; A3U_ASE_bodyTimeout = 30;
+A3U_ASE_townGunfireCooldown = 60; A3U_ASE_evidenceThreshold = 3;
+private _st5 = A3U_ASE_state;
+_st5 set ["incidents", []]; _st5 set ["bodies", []]; _st5 set ["activeResponses", []];
+private _saved5 = ["A3A_hasACE", "A3A_resourcesDefenceOcc", "A3A_GCThreshold"] apply { [_x, missionNamespace getVariable [_x, "ASET_nil"]] };
+if (isNil "A3A_hasACE") then { A3A_hasACE = false };
+A3A_resourcesDefenceOcc = 0;
+if (isNil "A3A_GCThreshold") then { A3A_GCThreshold = 20 };   // read by the upstream kill handler (despawn queue)
+private _last5 = { private _l = A3U_ASE_state get "incidents"; _l param [count _l - 1, []] };
+private _fnc_mk = {
+    params ["_side", "_cls", "_pos"];
+    private _u = (createGroup [_side, true]) createUnit [_cls, _pos, [], 0, "CAN_COLLIDE"];
+    _u disableAI "ALL";
+    _u setPosATL _pos;
+    _u
+};
+private _spawned5 = [];
+
+["T400 stealth functions and settings", !isNil "A3U_ASE_fnc_isQuietKill" && { !isNil "A3U_ASE_fnc_bodyScan" } && { (missionNamespace getVariable ["A3U_ASE_noticeRadius", -1]) == 35 }] call ASET_fnc_check;
+
+// open, flat land (4000,4000 is sea on Altis: bodies sink and sight checks fail)
+private _p5 = [markerPos (outposts select 0), 400, 2500, 80, 0, 0.1, 0] call BIS_fnc_findSafePos;
+_p5 = [_p5 select 0, _p5 select 1, 0];
+format ["phase 5 test position %1 surfaceIsWater %2", _p5, surfaceIsWater _p5] call ASET_fnc_log;
+private _killer = [teamPlayer, "I_G_Soldier_F", _p5] call _fnc_mk;
+removeAllWeapons _killer;
+_killer addMagazine "30Rnd_65x39_caseless_mag";
+_killer addWeapon "arifle_MX_F";
+_killer addPrimaryWeaponItem "muzzle_snds_H";
+_killer selectWeapon "arifle_MX_F";
+private _vic = [Occupants, "B_Soldier_F", _p5 vectorAdd [60, 0, 0]] call _fnc_mk;
+_spawned5 append [_killer, _vic];
+format ["killer weapon %1 items %2 audible %3", currentWeapon _killer, _killer weaponAccessories currentWeapon _killer,
+    getNumber (configFile >> "CfgWeapons" >> "muzzle_snds_H" >> "ItemInfo" >> "AmmoCoef" >> "audibleFire")] call ASET_fnc_log;
+["T401 suppressed kill, no witness -> quiet", [_vic, _killer] call A3U_ASE_fnc_isQuietKill] call ASET_fnc_check;
+private _wit = [Occupants, "B_Soldier_F", _p5 vectorAdd [66, 0, 0]] call _fnc_mk;
+["T402 a witness within the notice radius -> not quiet", !([_vic, _killer] call A3U_ASE_fnc_isQuietKill)] call ASET_fnc_check;
+deleteVehicle _wit;
+_killer removePrimaryWeaponItem "muzzle_snds_H";
+["T403 unsuppressed weapon -> not quiet", !([_vic, _killer] call A3U_ASE_fnc_isQuietKill)] call ASET_fnc_check;
+_killer addPrimaryWeaponItem "muzzle_snds_H";
+private _unarmed = [Occupants, "B_Soldier_F", _p5 vectorAdd [0, 60, 0]] call _fnc_mk;
+removeAllWeapons _unarmed;
+_spawned5 pushBack _unarmed;
+["T404 unarmed (surrendered) victim -> never quiet", !([_unarmed, _killer] call A3U_ASE_fnc_isQuietKill)] call ASET_fnc_check;
+["T405 non-rebel killer -> not quiet", !([_vic, _unarmed] call A3U_ASE_fnc_isQuietKill)] call ASET_fnc_check;
+
+// onEntityKilled defers infantry kills while stealth is on; a tagged (quiet) body raises nothing there
+private _v2 = [Occupants, "B_Soldier_F", _p5 vectorAdd [-60, 0, 0]] call _fnc_mk;
+private _v3 = [Occupants, "B_Soldier_F", _p5 vectorAdd [-60, 30, 0]] call _fnc_mk;
+_spawned5 append [_v2, _v3];
+_st5 set ["incidents", []];
+_v2 setVariable ["A3U_ASE_quiet", true];
+[_v2, _killer, _killer] call A3U_ASE_fnc_onEntityKilled;
+[_v3, _killer, _killer] call A3U_ASE_fnc_onEntityKilled;
+private _nNow = count (_st5 get "incidents");
+sleep 3;
+private _types5 = (_st5 get "incidents") apply { _x select 1 };
+format ["deferred kills: immediately %1 after 3 s %2", _nNow, _types5] call ASET_fnc_log;
+["T410 stealth on: infantry kill judged after the defer, quiet body ignored", _nNow == 0 && { _types5 isEqualTo ["KILL_INF"] }] call ASET_fnc_check;
+A3U_ASE_stealth = false;
+_st5 set ["incidents", []];
+[_v3, _killer, _killer] call A3U_ASE_fnc_onEntityKilled;
+["T411 stealth off: no defer (Phase 2 behaviour)", ((call _last5) param [1, ""]) == "KILL_INF"] call ASET_fnc_check;
+A3U_ASE_stealth = true;
+
+// the upstream fn_enemyUnitKilledEH hook, quiet path (the loud path would start AIreactOnKill)
+_st5 set ["incidents", []]; _st5 set ["bodies", []];
+private _v4 = [Occupants, "B_Soldier_F", _p5 vectorAdd [0, -60, 0]] call _fnc_mk;
+_spawned5 pushBack _v4;
+_v4 setDamage 1;
+[_v4, _killer] call A3A_fnc_enemyUnitKilledEH;
+sleep 0.5;
+format ["enemyUnitKilledEH hook: bodies %1 incidents %2 tag %3", count (_st5 get "bodies"), (_st5 get "incidents") apply { _x select 1 }, _v4 getVariable ["A3U_ASE_quiet", false]] call ASET_fnc_log;
+["T420 upstream kill handler: quiet kill -> tracked body + QUIET_KILL, body tagged", count (_st5 get "bodies") == 1 && { ((call _last5) param [1, ""]) == "QUIET_KILL" } && { _v4 getVariable ["A3U_ASE_quiet", false] }] call ASET_fnc_check;
+A3U_ASE_enabled = false;
+_st5 set ["bodies", []];
+private _v5 = [Occupants, "B_Soldier_F", _p5 vectorAdd [0, -90, 0]] call _fnc_mk;
+_spawned5 pushBack _v5;
+_v5 setDamage 1;
+private _aseQuietOff = (missionNamespace getVariable ["A3U_ASE_enabled", false]) && { missionNamespace getVariable ["A3U_ASE_stealth", false] } && { [_v5, _killer] call A3U_ASE_fnc_isQuietKill };
+A3U_ASE_enabled = true;
+["T421 hook condition is false with the master switch off", !_aseQuietOff] call ASET_fnc_check;
+
+// body scan
+{ if (_x != _killer) then { deleteVehicle _x } } forEach _spawned5;   // no other living soldier may see the test body
+_spawned5 = [_killer];
+_st5 set ["bodies", []]; _st5 set ["incidents", []];
+private _b1 = [Occupants, "B_Soldier_F", _p5 vectorAdd [30, 30, 0]] call _fnc_mk;
+_spawned5 pushBack _b1;
+_b1 setDamage 1;
+[_b1, _killer, Occupants] call A3U_ASE_fnc_onQuietKill;
+[true] call A3U_ASE_fnc_bodyScan;
+["T430 no enemy in sight -> body stays hidden", count (_st5 get "bodies") == 1] call ASET_fnc_check;
+private _found0 = _st5 get "bodiesFound";
+private _finder = [Occupants, "B_Soldier_F", _p5 vectorAdd [30, 42, 0]] call _fnc_mk;
+_spawned5 pushBack _finder;
+[true] call A3U_ASE_fnc_bodyScan;
+format ["after finder: bodies %1 found %2 -> %3 incidents %4", count (_st5 get "bodies"), _found0, _st5 get "bodiesFound", (_st5 get "incidents") apply { _x select 1 }] call ASET_fnc_log;
+["T431 enemy in sight -> BODY_FOUND, body resolved", (_st5 get "bodies") isEqualTo [] && { (_st5 get "bodiesFound") == _found0 + 1 } && { ((call _last5) param [1, ""]) == "BODY_FOUND" }] call ASET_fnc_check;
+private _lost0 = _st5 get "bodiesLost";
+private _b2 = "Land_Can_V3_F" createVehicle (_p5 vectorAdd [1500, 0, 0]);
+[_b2, _killer, Occupants] call A3U_ASE_fnc_onQuietKill;
+((_st5 get "bodies") select 0) set [3, serverTime - 4000];
+private _b3 = "Land_Can_V3_F" createVehicle (_p5 vectorAdd [1600, 0, 0]);
+[_b3, _killer, Occupants] call A3U_ASE_fnc_onQuietKill;
+deleteVehicle _b3;
+sleep 0.5;   // deletion lands on the next frame
+[true] call A3U_ASE_fnc_bodyScan;
+["T432 timed-out and deleted bodies -> never found", (_st5 get "bodies") isEqualTo [] && { (_st5 get "bodiesLost") == _lost0 + 2 }] call ASET_fnc_check;
+deleteVehicle _b2;
+private _cans = [];
+for "_i" from 1 to 42 do {
+    private _c = "Land_Can_V3_F" createVehicle (_p5 vectorAdd [2000 + _i, 0, 0]);
+    _cans pushBack _c;
+    [_c, _killer, Occupants] call A3U_ASE_fnc_onQuietKill;
+};
+["T433 tracked bodies capped at 40", count (_st5 get "bodies") == 40] call ASET_fnc_check;
+_st5 set ["bodies", []];
+{ deleteVehicle _x } forEach _cans;
+
+// town gunfire
+if (_townOcc isNotEqualTo []) then {
+    private _tpos = markerPos (_townOcc select 0);
+    _st5 set ["incidents", []];
+    (_st5 get "townGunfire") deleteAt (_townOcc select 0);
+    [_tpos, _killer] call A3U_ASE_fnc_onCivFiredNear;
+    private _n1 = count (_st5 get "incidents");
+    [_tpos, _killer] call A3U_ASE_fnc_onCivFiredNear;
+    private _n2 = count (_st5 get "incidents");
+    (_st5 get "townGunfire") deleteAt (_townOcc select 0);
+    [_tpos, _finder] call A3U_ASE_fnc_onCivFiredNear;
+    private _n3 = count (_st5 get "incidents");
+    A3U_ASE_police = false;
+    [_tpos, _killer] call A3U_ASE_fnc_onCivFiredNear;
+    private _n4 = count (_st5 get "incidents");
+    A3U_ASE_police = true;
+    ["T440 rebel fire near a civilian in an enemy town -> GUNFIRE_TOWN", _n1 == 1 && { ((call _last5) param [1, ""]) == "GUNFIRE_TOWN" }] call ASET_fnc_check;
+    ["T441 throttled per town; enemy firer and police flag off ignored", _n2 == 1 && { _n3 == 1 } && { _n4 == 1 }] call ASET_fnc_check;
+} else { "T440/T441 skipped: no Occupant town" call ASET_fnc_log };
+
+// police sweep judgement (escalation refused: the defence pool is 0 here, so nothing is spawned)
+A3U_ASE_heat = true;
+private _pq = [6000, 6000, 0];
+private _rq = [_pq] call A3U_ASE_fnc_regionOf;
+_st5 set ["incidents", []];
+["heat", _rq, 20] call A3U_ASE_fnc_debugSet;
+private _e1 = ["ASETESTPOL1", Occupants, _pq, false, false, false] call A3U_ASE_fnc_policeEvaluate;
+private _e2 = ["ASETESTPOL1", Occupants, _pq, false, false, true] call A3U_ASE_fnc_policeEvaluate;
+private _h2 = ((_st5 get "regions") get _rq) get "heat";
+private _e3 = ["ASETESTPOL1", Occupants, _pq, true, false, false] call A3U_ASE_fnc_policeEvaluate;
+format ["sweep: %1 %2 heat %3 %4", _e1, _e2, _h2, _e3] call ASET_fnc_log;
+["T450 sweep: nothing yet -> continue; final with nothing -> quiet, HEAT -5; then closed", _e1 == "continue" && { _e2 == "quiet" } && { abs (_h2 - 15) < 0.01 } && { _e3 == "closed" }] call ASET_fnc_check;
+private _e4 = ["ASETESTPOL2", Occupants, _pq, true, false, false] call A3U_ASE_fnc_policeEvaluate;
+private _h4 = ((_st5 get "regions") get _rq) get "heat";
+private _e5 = ["ASETESTPOL3", Occupants, _pq, false, true, false] call A3U_ASE_fnc_policeEvaluate;
+["T451 rebels found or police lost -> escalated, HEAT +5", _e4 == "escalated" && { abs (_h4 - 20) < 0.01 } && { _e5 == "escalated" }] call ASET_fnc_check;
+_st5 set ["incidents", []];
+private _e6 = ["ASETESTPOL4", Occupants, _pq, false, false, false] call A3U_ASE_fnc_policeEvaluate;
+["BODY_FOUND", _pq vectorAdd [50, 0, 0], Occupants, 1, "test", false] call A3U_ASE_fnc_reportIncident;
+["GUNFIRE_TOWN", _pq vectorAdd [0, 50, 0], Occupants, 1, "test", false] call A3U_ASE_fnc_reportIncident;
+private _e7 = ["ASETESTPOL4", Occupants, _pq, false, false, false] call A3U_ASE_fnc_policeEvaluate;
+["T452 evidence (body found 2 + incident 1 >= 3) -> escalated", _e6 == "continue" && { _e7 == "escalated" }] call ASET_fnc_check;
+["T453 escalation respects the defence pool (0 here) -> refused", (["ASETESTPOL5", Occupants, _pq] call A3U_ASE_fnc_policeEscalate) == 0 && { (_st5 get "activeResponses") isEqualTo [] }] call ASET_fnc_check;
+["heat", _rq, 0] call A3U_ASE_fnc_debugSet;
+
+// cleanup
+{ deleteVehicle _x } forEach _spawned5;
+{ _x params ["_n", "_v"]; missionNamespace setVariable [_n, [_v, nil] select (_v isEqualTo "ASET_nil")] } forEach _saved5;
+_st5 set ["bodies", []]; _st5 set ["incidents", []];
+A3U_ASE_ladder = true; A3U_ASE_heat = true; A3U_ASE_budgets = true;
 
 // leave the server as upstream again
 call ASET_fnc_reset;
