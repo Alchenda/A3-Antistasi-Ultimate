@@ -165,6 +165,7 @@ private _dump = call A3U_ASE_fnc_debugDump;
 // HEAT is off here so the Phase 2 expectations are HEAT-neutral; Phase 3 tests it below.
 A3U_ASE_ladder = false;
 A3U_ASE_heat = false;
+A3U_ASE_budgets = false;
 private _st2 = A3U_ASE_state;
 private _clearInc = { _st2 set ["incidents", []] };
 private _lastInc = { private _l = _st2 get "incidents"; _l param [count _l - 1, []] };
@@ -337,6 +338,7 @@ A3U_ASE_ladder = true;
 // ===================================================================== Phase 3: HEAT, tiers, HQ search, rung 5
 A3U_ASE_ladder = false;
 A3U_ASE_heat = true;
+A3U_ASE_budgets = false;
 A3U_ASE_heatGain = 1;
 A3U_ASE_heatHalfLife = 30;
 private _st3 = A3U_ASE_state;
@@ -490,6 +492,204 @@ if (_savedPool3 isEqualTo -1) then { A3A_resourcesDefenceOcc = nil } else { A3A_
 if (_savedStrikes3 isEqualTo -1) then { A3A_supportStrikes = nil } else { A3A_supportStrikes = _savedStrikes3 };
 missionNamespace setVariable ["A3U_ASE_lockdownMarkers", nil, true];
 A3U_ASE_ladder = true;
+
+// ===================================================================== Phase 4: regional budgets + spendMul
+A3U_ASE_ladder = false;
+A3U_ASE_heat = false;
+A3U_ASE_budgets = true;
+A3U_ASE_budgetIncomeMul = 1; A3U_ASE_budgetCapMul = 1; A3U_ASE_budgetMulMin = 0.5; A3U_ASE_budgetMulMax = 1.2;
+private _st4 = A3U_ASE_state;
+private _regs4 = _st4 get "regions";
+private _saved4 = ["A3A_balanceResourceRate", "aggressionOccupants", "A3A_resourcesDefenceOcc", "A3A_supportStrikes", "A3A_supportSpends", "A3A_balanceVehicleCost", "gameMode", "A3A_invaderBalanceMul", "aggressionInvaders", "A3A_supportMarkerTypes", "A3A_resourcesDefenceInv"] apply { [_x, missionNamespace getVariable [_x, "ASET_nil"]] };
+A3A_balanceResourceRate = 100; aggressionOccupants = 20; A3A_balanceVehicleCost = 110;
+// campaign-start globals that do not exist yet at the setup screen
+if (isNil "gameMode") then { gameMode = 1 };
+if (isNil "A3A_invaderBalanceMul") then { A3A_invaderBalanceMul = 10 };
+if (isNil "aggressionInvaders") then { aggressionInvaders = 0 };
+if (isNil "A3A_resourcesDefenceInv") then { A3A_resourcesDefenceInv = 0 };
+A3A_resourcesDefenceOcc = 100000; A3A_supportStrikes = []; A3A_supportSpends = [];
+_st4 set ["incidents", []]; _st4 set ["activeResponses", []];
+{ _y set ["cooldowns", createHashMap] } forEach _regs4;
+private _fnc_addRec4 = { params ["_t", "_p", "_sev"]; private _r = [serverTime, _t, _p, Occupants, _sev, ((call A3U_ASE_fnc_incidentTypes) get _t) select 0, [_p] call A3U_ASE_fnc_regionOf, "test"]; (A3U_ASE_state get "incidents") pushBack _r; _r };
+
+["T300 budget functions and settings", !isNil "A3U_ASE_fnc_spendMul" && { !isNil "A3U_ASE_fnc_budgetTick" } && { (missionNamespace getVariable ["A3U_ASE_budgetMulMax", -1]) == 1.2 }] call ASET_fnc_check;
+
+// weights
+(call A3U_ASE_fnc_budgetWeights) params ["_wReg", "_wTot"];
+private _wt = { if (_this in airportsX) exitWith {8}; if (_this in milbases) exitWith {6}; if (_this in seaports) exitWith {4}; if (_this in outposts || _this in resourcesX || _this in factories) exitWith {2}; 0 };
+private _expOcc = 0; { if (sidesX getVariable [_x, sideUnknown] == Occupants) then { _expOcc = _expOcc + (_x call _wt) } } forEach (markersX - ["Synd_HQ"]);
+format ["weights total %1 expected occ %2", _wTot, _expOcc] call ASET_fnc_log;
+["T301 infrastructure weights (8/6/4/2) summed per side", (_wTot select 0) == _expOcc && { count _wReg == count _regs4 }] call ASET_fnc_check;
+
+// income formula
+private _hasAp = -1 != airportsX findIf { sidesX getVariable [_x, sideUnknown] == Occupants };
+private _expInc = ([1.1, 0.6] select (gameMode != 1)) * 10 * ([0.6, 1] select _hasAp);
+private _inc = [Occupants] call A3U_ASE_fnc_budgetIncome;
+format ["income occ %1 expected %2", _inc, _expInc] call ASET_fnc_log;
+["T302 nominal income mirrors aggressionUpdateLoop", abs (_inc - _expInc) < 0.001] call ASET_fnc_check;
+
+// fresh start: wStart set, every ledger 70% of its cap
+_st4 set ["wStart", [0, 0]];
+{ _y set ["budget", [0, 0]] } forEach _regs4;
+[0, false] call A3U_ASE_fnc_budgetTick;
+private _rB = "";
+{ if ((_y get "budgetWeight") select 0 > 0) exitWith { _rB = _x } } forEach _regs4;
+private _regB = _regs4 get _rB;
+private _relB = 2 min (((_regB get "budgetWeight") select 0) * (count _regs4) / ((_st4 get "wStart") select 0));
+private _capB = _inc * _relB * 100;
+format ["region %1 weight %2 rel %3 cap %4 ledger %5", _rB, _regB get "budgetWeight", _relB, _regB get "budgetCap", _regB get "budget"] call ASET_fnc_log;
+["T303 fresh campaign: wStart = current weight, ledger = 70% of cap", ((_st4 get "wStart") select 0) == (_wTot select 0) && { abs (((_regB get "budgetCap") select 0) - _capB) < 0.01 } && { abs (((_regB get "budget") select 0) - 0.7 * _capB) < 0.01 }] call ASET_fnc_check;
+
+// accrual, dt cap, clamp to cap
+_regB set ["budget", [0, 0]];
+[60, true] call A3U_ASE_fnc_budgetTick;
+private _l60 = (_regB get "budget") select 0;
+_regB set ["budget", [0, 0]];
+[600, true] call A3U_ASE_fnc_budgetTick;
+private _l600 = (_regB get "budget") select 0;
+_regB set ["budget", [1e6, 0]];
+[60, true] call A3U_ASE_fnc_budgetTick;
+format ["accrue 60s %1 600s %2 (inc/min %3) clamp %4", _l60, _l600, (_regB get "budgetIncome") select 0, (_regB get "budget") select 0] call ASET_fnc_log;
+["T304 ledger accrues income x dt (capped at 120 s) and clamps to the cap", abs (_l60 - _inc * _relB) < 0.01 && { abs (_l600 - 2 * _inc * _relB) < 0.01 } && { abs (((_regB get "budget") select 0) - _capB) < 0.01 }] call ASET_fnc_check;
+A3U_ASE_budgetIncomeMul = 2;
+_regB set ["budget", [0, 0]];
+[60, true] call A3U_ASE_fnc_budgetTick;
+["T305 income multiplier", abs (((_regB get "budget") select 0) - 2 * _inc * _relB) < 0.01] call ASET_fnc_check;
+A3U_ASE_budgetIncomeMul = 1;
+
+// capture lowers the region's weight, income and cap
+private _mB = ((_regB get "markers") select { sidesX getVariable [_x, sideUnknown] == Occupants && { (_x call _wt) > 0 } }) select 0;
+private _capBefore = (_regB get "budgetCap") select 0;
+sidesX setVariable [_mB, teamPlayer];
+[60, true] call A3U_ASE_fnc_budgetTick;
+private _capAfter = (_regB get "budgetCap") select 0;
+format ["capture %1 (w %2): cap %3 -> %4 ledger %5", _mB, _mB call _wt, _capBefore, _capAfter, (_regB get "budget") select 0] call ASET_fnc_log;
+["T306 rebel capture lowers income and cap; ledger cut to the new cap", _capAfter < _capBefore && { ((_regB get "budget") select 0) <= _capAfter + 0.01 }] call ASET_fnc_check;
+sidesX setVariable [_mB, Occupants];
+[0, false] call A3U_ASE_fnc_budgetTick;
+
+// spends charged once, to the caller region, never below 0
+private _pB = _regB get "pos";
+_regB set ["budget", [100, 100]];
+A3A_supportSpends pushBack [Occupants, _pB, _pB, 30, time];
+A3A_supportSpends pushBack [Invaders, _pB, _pB, 10, time];
+call A3U_ASE_fnc_budgetSync;
+private _afterOne = +(_regB get "budget");
+call A3U_ASE_fnc_budgetSync;
+["T307 support spends charged once to the caller region", _afterOne isEqualTo [70, 90] && { (_regB get "budget") isEqualTo [70, 90] } && { (A3A_supportSpends findIf { count _x != 6 }) == -1 }] call ASET_fnc_check;
+A3A_supportSpends pushBack [Occupants, _pB, _pB, 500, time];
+call A3U_ASE_fnc_budgetSync;
+["T308 ledger floor 0", ((_regB get "budget") select 0) == 0] call ASET_fnc_check;
+_regB set ["budget", [100, 100]];
+A3A_supportSpends pushBack [Occupants, _pB, _pB, 40, time];
+[true] call A3U_ASE_fnc_budgetSync;
+["T309 init marks old spends without charging", ((_regB get "budget") select 0) == 100 && { count (A3A_supportSpends select (count A3A_supportSpends - 1)) == 6 }] call ASET_fnc_check;
+A3A_supportSpends = [];
+
+// spendMul
+private _cB = (_regB get "budgetCap") select 0;
+_regB set ["budget", [0, 0]];   private _m0 = [Occupants, _pB] call A3U_ASE_fnc_spendMul;
+_regB set ["budget", [_cB, 0]]; private _m1 = [Occupants, _pB] call A3U_ASE_fnc_spendMul;
+_regB set ["budget", [0.7 * _cB, 0]]; private _m7 = [Occupants, _pB] call A3U_ASE_fnc_spendMul;
+format ["spendMul empty %1 full %2 70pc %3", _m0, _m1, _m7] call ASET_fnc_log;
+["T310 spendMul: empty 0.5, full 1.2, 70% ~1.0", abs (_m0 - 0.5) < 1e-6 && { abs (_m1 - 1.2) < 1e-6 } && { abs (_m7 - 0.99) < 1e-6 }] call ASET_fnc_check;
+private _capsKeep = +(_regB get "budgetCap");
+_regB set ["budgetCap", [0, 0]];
+["T311 no enemy infrastructure in the region -> minimum", abs (([Occupants, _pB] call A3U_ASE_fnc_spendMul) - 0.5) < 1e-6] call ASET_fnc_check;
+_regB set ["budgetCap", _capsKeep];
+A3U_ASE_budgets = false;
+private _mOff = [Occupants, _pB] call A3U_ASE_fnc_spendMul;
+A3U_ASE_budgets = true;
+A3U_ASE_enabled = false;
+private _mMaster = [Occupants, _pB] call A3U_ASE_fnc_spendMul;
+A3U_ASE_enabled = true;
+["T312 spendMul is exactly 1 with budgets or master off; rebels/positions-less callers 1", _mOff isEqualTo 1 && { _mMaster isEqualTo 1 } && { ([teamPlayer, _pB] call A3U_ASE_fnc_spendMul) isEqualTo 1 } && { ([Occupants, "x"] call A3U_ASE_fnc_spendMul) isEqualTo 1 }] call ASET_fnc_check;
+
+// the upstream hook in maxDefenceSpend
+// supports are initialised at campaign start: stand in one support marker of region B (defMul 1)
+if (isNil "A3A_supportMarkerTypes") then {
+    private _mS = ((_regB get "markers") select { sidesX getVariable [_x, sideUnknown] == Occupants }) select 0;
+    A3A_supportMarkerTypes = [[_mS, 0, 0, 1, 1]];
+};
+if (A3A_supportMarkerTypes isEqualTo []) then {
+    "T313 skipped: no support markers" call ASET_fnc_log;
+} else {
+    private _mrk = ((A3A_supportMarkerTypes select { sidesX getVariable [_x select 0, sideUnknown] == Occupants }) param [0, [""]]) select 0;
+    if (_mrk isEqualTo "") exitWith { "T313 skipped: no Occupant support marker" call ASET_fnc_log };
+    private _rM = (A3U_ASE_state get "regions") get ([markerPos _mrk] call A3U_ASE_fnc_regionOf);
+    private _cM = (_rM get "budgetCap") select 0;
+    private _keepM = +(_rM get "budget");
+    A3U_ASE_budgets = false;
+    private _sOff = [Occupants, teamPlayer, _mrk] call A3A_fnc_maxDefenceSpend;
+    A3U_ASE_budgets = true;
+    _rM set ["budget", [0, 0]];
+    private _sLow = [Occupants, teamPlayer, _mrk] call A3A_fnc_maxDefenceSpend;
+    _rM set ["budget", [_cM, 0]];
+    private _sHigh = [Occupants, teamPlayer, _mrk] call A3A_fnc_maxDefenceSpend;
+    A3U_ASE_enabled = false;
+    private _sMaster = [Occupants, teamPlayer, _mrk] call A3A_fnc_maxDefenceSpend;
+    A3U_ASE_enabled = true;
+    _rM set ["budget", _keepM];
+    format ["maxDefenceSpend %1: off %2 drained %3 full %4 masterOff %5 (cap %6)", _mrk, _sOff, _sLow, _sHigh, _sMaster, _cM] call ASET_fnc_log;
+    ["T313 maxDefenceSpend hook: drained x0.5, full x1.2, flags off unchanged",
+        _sOff > 0 && { abs (_sLow / _sOff - 0.5) < 0.01 } && { _cM <= 0 || { abs (_sHigh / _sOff - 1.2) < 0.01 } } && { _sMaster == _sOff }] call ASET_fnc_check;
+};
+
+// planner: region budget gate and reservation holds
+private _apB = _pB;
+_st4 set ["incidents", []];
+private _rr4 = [];
+for "_i" from 1 to 9 do { _rr4 = ["KILL_VEH", _apB, 2] call _fnc_addRec4 };
+_regB set ["budget", [0, 0]];
+private _pl0 = [_rr4] call A3U_ASE_fnc_planResponse;
+_regB set ["budget", [1e5, 0]];
+private _pl1 = [_rr4] call A3U_ASE_fnc_planResponse;
+A3U_ASE_budgets = false;
+_regB set ["budget", [0, 0]];
+private _plOff = [_rr4] call A3U_ASE_fnc_planResponse;
+A3U_ASE_budgets = true;
+format ["plan drained %1 funded %2 budgetsOff %3", _pl0, _pl1, _plOff] call ASET_fnc_log;
+["T320 drained region refuses the ladder (region budget)", (_pl0 select 0) == 0 && { (_pl0 select 2) find "region budget" != -1 }] call ASET_fnc_check;
+["T321 funded region -> rung 4; budgets off ignores the ledger", (_pl1 select 0) == 4 && { (_plOff select 0) == 4 }] call ASET_fnc_check;
+_regB set ["budget", [400, 0]];
+private _e4 = [_rr4, 2, 300] call A3U_ASE_fnc_reserveResponse;
+private _av = [_rB, Occupants] call A3U_ASE_fnc_budgetAvailable;
+private _plH = [_rr4] call A3U_ASE_fnc_planResponse;
+_e4 set [7, 0];
+private _av2 = [_rB, Occupants] call A3U_ASE_fnc_budgetAvailable;
+format ["hold: avail %1 plan %2 released %3", _av, _plH, _av2] call ASET_fnc_log;
+["T322 reserved response holds its cost until dispatched", _av == 100 && { (_plH select 0) == 0 } && { _av2 == 400 } && { count _e4 == 8 }] call ASET_fnc_check;
+_st4 set ["activeResponses", []];
+{ _y set ["cooldowns", createHashMap] } forEach _regs4;
+
+// the 60 s tick drives budgets only while the flag is on
+_regB set ["budget", [0, 0]];
+_st4 set ["lastTick", serverTime - 60];
+call A3U_ASE_fnc_tick;
+private _lt = (_regB get "budget") select 0;
+_regB set ["budget", [0, 0]];
+A3U_ASE_budgets = false;
+_st4 set ["lastTick", serverTime - 60];
+call A3U_ASE_fnc_tick;
+private _ltOff = (_regB get "budget") select 0;
+A3U_ASE_budgets = true;
+format ["tick accrue on %1 off %2", _lt, _ltOff] call ASET_fnc_log;
+["T330 tick accrues budgets; frozen with the flag off", _lt > 0 && { _ltOff == 0 }] call ASET_fnc_check;
+
+// persistence: ledgers and wStart survive; a loaded ledger is not cut at init
+_regB set ["budget", [1e5, 7]];
+private _wS = +(_st4 get "wStart");
+private _sd8 = createHashMap; [_sd8] call A3U_ASE_fnc_onGameSave;
+call ASET_fnc_reset;
+[_sd8] call A3U_ASE_fnc_onGameLoad;
+call A3U_ASE_fnc_init;
+private _rl8 = (A3U_ASE_state get "regions") get _rB;
+["T340 ledger and wStart survive save/load (not clamped at init)", (_rl8 get "budget") isEqualTo [1e5, 7] && { (A3U_ASE_state get "wStart") isEqualTo _wS } && { ((_rl8 get "budgetCap") select 0) > 0 }] call ASET_fnc_check;
+
+// restore
+{ _x params ["_n", "_v"]; missionNamespace setVariable [_n, [_v, nil] select (_v isEqualTo "ASET_nil")] } forEach _saved4;
+A3U_ASE_ladder = true;
+A3U_ASE_heat = true;
 
 // leave the server as upstream again
 call ASET_fnc_reset;
