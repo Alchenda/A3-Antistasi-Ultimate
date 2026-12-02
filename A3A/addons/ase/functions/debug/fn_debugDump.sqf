@@ -16,7 +16,7 @@ params [["_regionFilter", "", [""]]];
 if (!isServer) exitWith { "ASE debugDump: run with SERVER EXEC" };
 
 private _lines = [];
-private _flags = ["A3U_ASE_domains", "A3U_ASE_budgets", "A3U_ASE_heat", "A3U_ASE_stealth", "A3U_ASE_police", "A3U_ASE_perfPatrols", "A3U_ASE_autoQRF", "A3U_ASE_llm"];
+private _flags = ["A3U_ASE_ladder", "A3U_ASE_domains", "A3U_ASE_budgets", "A3U_ASE_heat", "A3U_ASE_stealth", "A3U_ASE_police", "A3U_ASE_perfPatrols", "A3U_ASE_autoQRF", "A3U_ASE_llm"];
 
 _lines pushBack format ["=== ASE state dump @ serverTime %1 ===", round serverTime];
 _lines pushBack format ["master=%1 debug=%2 ready=%3", ASE_MASTER, ASE_DEBUG, ASE_READY];

@@ -9,8 +9,9 @@ FIX_LINE_NUMBERS()
       - GAME_LOAD / GAME_SAVE handlers are ALWAYS registered, even with ASE disabled. With ASE
         off they only pass the saved ASE blob through untouched, so toggling ASE off and saving
         never destroys ASE campaign data. They do not affect gameplay.
-      - SERVER_INIT_DONE: builds the live state, only if the ASE master switch is on.
-    Headless clients / players: nothing in Phase 1.
+      - SERVER_INIT_DONE: builds the live state and starts the ASE handlers (startSystems),
+        only if the ASE master switch is on.
+    Headless clients / players: nothing (ladder police routines arrive by remoteExec).
 */
 
 if (!isServer) exitWith {};
@@ -21,4 +22,5 @@ if (!isServer) exitWith {};
 [CBA_EVENT_SERVER_INIT_DONE, {
     if (!ASE_MASTER) exitWith { Info("ASE disabled (A3U_ASE_enabled = false) - upstream behaviour") };
     call A3U_ASE_fnc_init;
+    call A3U_ASE_fnc_startSystems;
 }] call FUNCMAIN(addEventHandler);

@@ -1,0 +1,59 @@
+#include "..\..\script_component.hpp"
+FIX_LINE_NUMBERS()
+/*
+    A3U_ASE_fnc_reportIncident
+    THE single entry point for ASE incidents (DESIGN.md 5.1). Any machine may call it: off the
+    server it forwards itself with remoteExecCall. No-op while ASE is off or not initialised.
+
+    Params:
+      0 _type     <STRING> incident type, see A3U_ASE_fnc_incidentTypes
+      1 _pos      <ARRAY> position (2D or 3D)
+      2 _side     <SIDE> the enemy side the incident is about (Occupants / Invaders)
+      3 _sev      <NUMBER> severity, clamped to 0..5 (1 = one ordinary event)
+      4 _source   <STRING> optional origin tag for logs ("kill", "markerChange", "debug", ...)
+      5 _dispatch <BOOL> optional, default true: false records the incident without running
+                  the response ladder (used for detector sub-incidents that share a kill)
+
+    Returns: <ARRAY> the stored record [time, type, pos2D, side, sev, value, regionId, source],
+             or [] if rejected. Raises ASE_EVENT_INCIDENT with [record].
+
+    Debug console (LOCAL EXEC, forwards itself to the server):
+        ["KILL_VEH", getPosATL player, Occupants, 2, "debug"] call A3U_ASE_fnc_reportIncident;
+*/
+
+if (!isServer) exitWith { _this remoteExecCall ["A3U_ASE_fnc_reportIncident", 2]; [] };
+if (!ASE_MASTER || { !ASE_READY }) exitWith { [] };
+
+params [["_type", "", [""]], ["_pos", [], [[]]], ["_side", sideUnknown, [sideUnknown]], ["_sev", 1, [0]], ["_source", "", [""]], ["_dispatch", true, [true]]];
+
+private _types = call A3U_ASE_fnc_incidentTypes;
+if !(_type in _types) exitWith { Warning_1("ASE: unknown incident type %1 ignored",_type); [] };
+if (count _pos < 2 || { !((_pos select 0) isEqualType 0) } || { !((_pos select 1) isEqualType 0) }) exitWith { Warning_1("ASE: incident %1 with bad position ignored",_type); [] };
+if !(_side in [Occupants, Invaders]) exitWith { ASE_LOG_2("ASE: incident %1 for side %2 ignored (not an enemy faction)",_type,_side); [] };
+if !(finite _sev) then { _sev = 1 };
+_sev = (_sev max 0) min 5;
+
+private _state = ASE_STATE;
+private _pos2D = [_pos select 0, _pos select 1];
+private _regionId = [_pos2D] call A3U_ASE_fnc_regionOf;
+private _value = (_types get _type) select 0;
+private _record = [serverTime, _type, _pos2D, _side, _sev, _value, _regionId, _source];
+
+private _incidents = _state get "incidents";
+_incidents pushBack _record;
+if (count _incidents > ASE_INCIDENT_CAP) then { _incidents deleteAt 0 };
+
+ASE_LOG_4("ASE incident %1 sev %2 region %3 source %4",_type,_sev toFixed 2,_regionId,_source);
+[ASE_EVENT_INCIDENT, [_record]] call A3U_ASE_fnc_raise;
+
+if (_dispatch && { ASE_FLAG("A3U_ASE_ladder") }) then {
+    ([_record] call A3U_ASE_fnc_planResponse) params ["_rung", "_score", "_reason"];
+    if (_rung > 0) then {
+        private _entry = [_record, _rung] call A3U_ASE_fnc_reserveResponse;
+        [_entry, _record] spawn A3U_ASE_fnc_dispatch;
+    } else {
+        ASE_LOG_3("ASE ladder: %1 -> no response (score %2; %3)",_type,_score toFixed 2,_reason);
+    };
+};
+
+_record

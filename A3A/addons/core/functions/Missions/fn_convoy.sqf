@@ -223,6 +223,8 @@ private _fnc_spawnConvoyVehicle = {
     [_veh, _sideX, _resPool] call A3A_fnc_AIVEHinit;
     if (_vehType in FactionGet(all,"vehiclesArmor")) then { _veh allowCrewInImmobile true };			// move this to AIVEHinit at some point?
     _vehiclesX pushBack _veh;
+    // ASE hook: tag convoy vehicles so a kill is classified as CONVOY_HIT (only while ASE is on)
+    if (missionNamespace getVariable ["A3U_ASE_enabled", false]) then { _veh setVariable ["A3U_ASE_convoy", true, true] };
     _markNames pushBack _markName;
     _veh;
 };

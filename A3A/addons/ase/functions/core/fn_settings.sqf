@@ -32,6 +32,7 @@ private _sub = [_cat, "1. General"];
 // --------------------------------------------------------------------------- Systems
 _sub = [_cat, "2. Systems"];
 
+["A3U_ASE_ladder", "CHECKBOX", ["Response ladder", "Regional threat-proportional responses to rebel incidents: police, light patrol, heavy QRF, combined arms. Uses upstream supports and the enemy defence pool."], _sub, true, true, {}, false] call CBA_fnc_addSetting;
 ["A3U_ASE_domains", "CHECKBOX", ["Adaptive doctrine (5 domains)", "Enemy doctrine adapts to how rebels fight (air / logistics / base / COIN / asymmetric)."], _sub, true, true, {}, false] call CBA_fnc_addSetting;
 ["A3U_ASE_budgets", "CHECKBOX", ["Regional budgets", "Regional commands get a share of the enemy defence pool tied to the infrastructure they hold."], _sub, true, true, {}, false] call CBA_fnc_addSetting;
 ["A3U_ASE_heat", "CHECKBOX", ["Regional HEAT", "Per-region 0-100 security index with escalation tiers and HQ discovery."], _sub, true, true, {}, false] call CBA_fnc_addSetting;
@@ -51,3 +52,26 @@ _sub = [_cat, "3. Regions"];
 ["A3U_ASE_minRegions", "SLIDER",
     ["Minimum regions", "If a map has fewer airports + military bases than this, the most widely spaced outposts are added as extra region anchors. Restart."],
     _sub, [1, 6, 2, 0], true, {}, true] call CBA_fnc_addSetting;
+
+// --------------------------------------------------------------------------- Incidents and responses (Phase 2)
+_sub = [_cat, "4. Incidents and responses"];
+
+["A3U_ASE_responseSensitivity", "SLIDER",
+    ["Response sensitivity", "Multiplies the response score. Higher = the enemy escalates up the ladder (police, patrol, QRF, combined arms) after fewer incidents."],
+    _sub, [0.25, 3, 1, 2], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_maxConcurrent", "SLIDER",
+    ["Max concurrent ASE responses", "Map-wide cap on ASE ladder responses in flight at once (upstream supports are not counted)."],
+    _sub, [1, 10, 4, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_ambushWindow", "SLIDER",
+    ["Ambush window (s)", "Enemy losses in transit must fall within this many seconds to count as one ambush."],
+    _sub, [20, 180, 60, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_ambushMinLosses", "SLIDER",
+    ["Ambush minimum infantry losses", "Infantry losses within 200 m and the window that make an ambush (2 vehicle losses always do)."],
+    _sub, [2, 8, 3, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_ambushQuiet", "SLIDER",
+    ["Ambush quiet period (s)", "An ambush needs no prior contact within 300 m for this many seconds before the first loss."],
+    _sub, [60, 600, 180, 0], true, {}, false] call CBA_fnc_addSetting;

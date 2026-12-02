@@ -20,11 +20,12 @@ This file grows with each phase. The table lists what exists now.
 
 | Variable | Default | System (phase) |
 |---|---|---|
+| `A3U_ASE_ladder` | true | Response ladder: police, light patrol, heavy QRF, combined arms (2). Rung 1 also needs `A3U_ASE_police`. |
 | `A3U_ASE_domains` | true | 5-domain adaptive doctrine (6) |
 | `A3U_ASE_budgets` | true | Regional budgets plus the `maxDefenceSpend` multiplier (4) |
 | `A3U_ASE_heat` | true | Regional HEAT, escalation tiers, HQ narrowing (3) |
 | `A3U_ASE_stealth` | true | Quiet kills and body discovery (5) |
-| `A3U_ASE_police` | true | Law-enforcement phase (5) |
+| `A3U_ASE_police` | true | Police rung of the ladder (2); law-enforcement sweeps (5) |
 | `A3U_ASE_perfPatrols` | true | FPS-scaled patrols and simulation tiers (7) |
 | `A3U_ASE_autoQRF` | true | Base and roadblock auto-QRF (7) |
 | `A3U_ASE_llm` | false | OpenRouter strategic advisor (8) |
@@ -52,3 +53,15 @@ ase_regions[] = {
 - A region's centre is the mean position of its listed markers that actually exist.
 - Markers that aren't listed go to the nearest region centre.
 - Malformed entries, or entries that list no existing markers, are skipped with a `Warning` in the RPT.
+
+## 4. Incidents and responses
+
+| Variable | Type | Default | Range | Restart | Effect |
+|---|---|---|---|---|---|
+| `A3U_ASE_responseSensitivity` | slider | 1 | 0.25–3 | no | Multiplies the response score (DESIGN.md 5.3). Higher means the enemy climbs the ladder after fewer incidents. |
+| `A3U_ASE_maxConcurrent` | slider | 4 | 1–10 | no | Map-wide cap on ASE ladder responses in flight. Upstream supports are not counted. |
+| `A3U_ASE_ambushWindow` | slider | 60 | 20–180 s | no | Enemy losses in transit must fall within this window to count as one ambush. |
+| `A3U_ASE_ambushMinLosses` | slider | 3 | 2–8 | no | Infantry losses within 200 m and the window that make an ambush. Two vehicle losses always do. |
+| `A3U_ASE_ambushQuiet` | slider | 180 | 60–600 s | no | An ambush needs no prior contact within 300 m for this long before the first loss. |
+
+The ladder's per-rung thresholds, costs, cooldowns, caps and hold times are fixed tables (macros `ASE_RUNG_*` in `ase/script_component.hpp`), documented in DESIGN.md 5.3. `A3U_ASE_responseSensitivity` is the single knob for them.

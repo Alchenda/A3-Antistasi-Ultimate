@@ -15,6 +15,8 @@ FIX_LINE_NUMBERS()
       hqSearch       HASHMAP "occ"/"inv" -> [centreXY, radius, weight]
       wStart         ARRAY [occ, inv] campaign-start infrastructure weight (0 = not yet computed)
       incidents, bodies, activeResponses   bounded transient buffers (not saved)
+      responseCount  running id for activeResponses
+      ambushLog / ambushCells / baseHits   incident detector scratch state (not saved)
 */
 
 if (!isServer) exitWith { Error("Server-only function miscalled") };
@@ -36,7 +38,11 @@ private _state = createHashMapFromArray [
     ["wStart", [0, 0]],
     ["incidents", []],
     ["bodies", []],
-    ["activeResponses", []]
+    ["activeResponses", []],
+    ["responseCount", 0],
+    ["ambushLog", []],
+    ["ambushCells", createHashMap],
+    ["baseHits", createHashMap]
 ];
 
 A3U_ASE_state = _state;

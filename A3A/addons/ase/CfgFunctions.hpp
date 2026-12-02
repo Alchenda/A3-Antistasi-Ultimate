@@ -18,6 +18,29 @@ class CfgFunctions
             class migrate {};
             class applySaved {};
             class serialize {};
+            class startSystems {};
+            class tick {};
+        };
+        class incident
+        {
+            file = QPATHTOFOLDER(functions\incident);
+            class incidentTypes {};
+            class reportIncident {};
+            class onEntityKilled {};
+            class onMarkerChange {};
+            class ambushCheck {};
+            class baseAssaultCheck {};
+        };
+        class response
+        {
+            file = QPATHTOFOLDER(functions\response);
+            class planResponse {};
+            class reserveResponse {};
+            class dispatch {};
+            class rungPolice {};
+            class policeRoutine {};
+            class rungQRF {};
+            class rungArea {};
         };
         class debug
         {

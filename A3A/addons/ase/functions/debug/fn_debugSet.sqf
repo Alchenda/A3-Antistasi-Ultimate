@@ -14,6 +14,7 @@ FIX_LINE_NUMBERS()
         ["hqSearch", "occ", [[4000,5000], 900, 3.5]] call A3U_ASE_fnc_debugSet;
         ["globalDomains", "", [1,2,3,4,5]]       call A3U_ASE_fnc_debugSet;
         ["wStart", "", [40, 12]]                 call A3U_ASE_fnc_debugSet;
+        ["cooldowns", "*", 0]                    call A3U_ASE_fnc_debugSet;   // clear ladder cooldowns
     Region ids: see the dump (call A3U_ASE_fnc_debugDump); "*" applies to every region.
 
     Returns: <BOOL> true when applied
@@ -49,6 +50,7 @@ private _done = 0;
         case "budget";
         case "domains";
         case "doctrine":   { _r set [_field, +_value] };
+        case "cooldowns":  { _r set ["cooldowns", createHashMap] };
         case "baseDamage": { (_r get "baseDamage") set [_value select 0, [_value select 1, serverTime]] };
         default            { Warning_1("ASE debugSet: unknown field %1",_field); _done = -1e6 };
     };
