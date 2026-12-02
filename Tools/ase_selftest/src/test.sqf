@@ -1150,6 +1150,9 @@ A3U_ASE_perfPatrols = true; A3U_ASE_autoQRF = true;
 // ===================================================================== Phase 8: LLM advisor bridge
 A3U_ASE_ladder = false; A3U_ASE_heat = false; A3U_ASE_budgets = false; A3U_ASE_stealth = false; A3U_ASE_domains = false; A3U_ASE_autoQRF = false;
 A3U_ASE_llm = true;
+A3U_ASE_llmUnlocked = nil;
+["T719 advisor locked: the checkbox alone never asks", !([[serverTime, "KILL_VEH", [0,0], east, 1, 1, "r0", "test", [0,0]], [[2, 110], [3, 200]], 3, [0]] call A3U_ASE_fnc_llmRequest)] call ASET_fnc_check;
+A3U_ASE_llmUnlocked = true;
 A3U_ASE_testNoDispatch = true;
 A3U_ASE_llmTimeout = 3; A3U_ASE_llmInterval = 10; A3U_ASE_llmMaxPerHour = 12; A3U_ASE_llmMaxTokens = 200;
 private _st8 = A3U_ASE_state;
@@ -1246,6 +1249,7 @@ call _fresh;
 ["T718 a single option is never offered", !([_rec8, [[2, 110]], 2, call _mkEntry] call A3U_ASE_fnc_llmRequest) && { (_llm8 get "calls") isEqualTo [] }] call ASET_fnc_check;
 A3U_ASE_llm = false;
 ["T717 llm flag off: never asked", !([_rec8, _opts8, 3, call _mkEntry] call A3U_ASE_fnc_llmRequest) && { (_llm8 get "calls") isEqualTo [] }] call ASET_fnc_check;
+A3U_ASE_llmUnlocked = nil;
 
 // restore
 _st8 set ["activeResponses", []];

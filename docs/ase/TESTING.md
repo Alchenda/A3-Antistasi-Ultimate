@@ -12,7 +12,7 @@ There are two layers.
 
 ## Before turning ASE on by default (D-13)
 
-1. `Tools\ase_selftest\run_selftest.ps1` passes (203/203) and `cargo test` in `extensions\ase_llm` passes (6/6).
+1. `Tools\ase_selftest\run_selftest.ps1` passes (204/204) and `cargo test` in `extensions\ase_llm` passes (6/6).
 2. Build with `buildAddons.ps1` (Arma closed) and pass the RPT gate with ASE on and off.
 3. Work through the in-game checklists of Phases 1 to 7. Phase 8 is only needed if you use the advisor.
 4. Play one session with everything on and debug logging on, then read the `ASE` lines in the server RPT.
@@ -284,7 +284,7 @@ Same setup as Phase 2. The dump's `perf:` line shows the tier, the effective FPS
 
 ### Automated
 - **`cargo test`** in `extensions/ase_llm` (6/6): the answer parser (valid, fenced, invalid shapes, invented or odd ids, bad confidence or rank), the key file reader, key scrubbing, and the commands without a key.
-- **`run_selftest.ps1`**, last result 203/203 PASS (Phases 1-8). The runner copies the built DLL into the test server mod and runs it in test mode.
+- **`run_selftest.ps1`**, last result 204/204 PASS (Phases 1-8). The runner copies the built DLL into the test server mod and runs it in test mode.
   - The prompt lists the options and the default.
   - Validation: another offered option is taken (rung, hold and duration updated); an option that was not offered, or is no longer affordable, is refused; a timeout gives the default and a later reply is dropped; malformed or unknown callbacks change nothing.
   - Without a key the advisor declines and the plan is dispatched at once.
@@ -293,7 +293,7 @@ Same setup as Phase 2. The dump's `perf:` line shows the tier, the effective FPS
 - **Not covered automatically:** a real OpenRouter call, and a dedicated server with BattlEye on.
 
 ### In-game checklist
-Build the DLL (`extensions\ase_llm\build.ps1`) and put `ase_llm_x64.dll` in the server's mod folder. Set the key (LLM.md), turn on `A3U_ASE_llm`, the ladder and debug logging.
+Only once the advisor is unlocked (`A3U_ASE_llmUnlocked = true`, LLM.md). Build the DLL (`extensions\ase_llm\build.ps1`) and put `ase_llm_x64.dll` in the server's mod folder. Set the key (LLM.md), turn on `A3U_ASE_llm`, the ladder and debug logging.
 
 | # | Do | Expect |
 |---|---|---|

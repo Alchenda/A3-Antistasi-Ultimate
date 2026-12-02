@@ -2,13 +2,13 @@
 
 ASE is a server-side strategy layer for Antistasi Ultimate. It watches what the rebels do, keeps a picture of every region, and answers with responses sized to the threat. It works through upstream mechanisms (`createSupport`, the defence pool, garrisons, convoys), not beside them.
 
-**Status:** Phases 1-8 implemented, Phase 9 (these docs) done, on branch `feature/ase`. The runtime self-test passes 203/203 and the extension's tests 6/6. **Not yet played in a real campaign:** the master switch `A3U_ASE_enabled` stays **off by default** until the in-game checklists in `TESTING.md` pass (D-13). With it off, the game plays exactly as upstream.
+**Status:** Phases 1-8 implemented, Phase 9 (these docs) done, on branch `feature/ase`. The runtime self-test passes 204/204 and the extension's tests 6/6. **Not yet played in a real campaign:** the master switch `A3U_ASE_enabled` stays **off by default** until the in-game checklists in `TESTING.md` pass (D-13). With it off, the game plays exactly as upstream.
 
 ## Documents
 
 | File | What is in it |
 |---|---|
-| `DESIGN.md` | Recon, gap matrix, architecture, data model, every behaviour as implemented, the upstream hooks, and the decisions log (D-1 to D-73) |
+| `DESIGN.md` | Recon, gap matrix, architecture, data model, every behaviour as implemented, the upstream hooks, and the decisions log (D-1 to D-74) |
 | `SETTINGS.md` | All 51 CBA settings: section, default, range, effect |
 | `TESTING.md` | The automated self-test, the RPT gate, and one in-game checklist per phase |
 | `LLM.md` | The optional OpenRouter advisor: extension build, API key handling, BattlEye |
@@ -25,14 +25,14 @@ ASE is a server-side strategy layer for Antistasi Ultimate. It watches what the 
 | Adaptive doctrine | `A3U_ASE_domains` | Five domains (air, logistics, base, COIN, asymmetric) learn from rebel tactics. Each level has its own counter: SEAD, convoy escorts, base detachments, counter-snipers, indirect fire, convoy route avoidance. |
 | FPS-scaled patrols | `A3U_ASE_perfPatrols` | Patrol counts follow the worst smoothed FPS of the server and headless clients. |
 | Auto-QRF | `A3U_ASE_autoQRF` | A base or roadblock in critical condition calls one QRF. |
-| LLM advisor | `A3U_ASE_llm` (off) | Optionally lets a model choose among the planner's legal options. Every failure falls back at once. |
+| LLM advisor | `A3U_ASE_llm` (off, **locked**, D-74) | Optionally lets a model choose among the planner's legal options. Every failure falls back at once. |
 
 ## Turning it on
 
 1. Build as usual (`buildAddons.ps1`; the `ase` addon is in `clientDirs`).
 2. In Addon Options → `[Antistasi Ultimate] ASE`, tick **Enable Adaptive Strategy Engine** (server). Then restart the mission.
 3. For diagnostics: tick **Debug logging**, then on the server run `[] remoteExec ["A3U_ASE_fnc_debugDump", 2];` and read the `[ASE dump]` lines in the server RPT.
-4. Optional advisor: build `extensions\ase_llm` and set the key (`LLM.md`).
+4. The LLM advisor is locked off for now; nothing about it needs setting up. `LLM.md` explains how to unlock it later.
 
 ## Footprint in upstream code
 

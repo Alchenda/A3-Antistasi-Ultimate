@@ -1,5 +1,7 @@
 # ASE LLM advisor
 
+> **Currently locked off (D-74).** Ticking `A3U_ASE_llm` in Addon Options does nothing on its own. To use the advisor later: build and install the DLL, set the key (below), tick the checkbox, and set `A3U_ASE_llmUnlocked = true;` on the server (for example in the debug console, server exec, after each mission start), or change the default in `A3A/addons/ase/functions/llm/fn_llmRequest.sqf`.
+
 The advisor is optional. With it off, missing, misconfigured or offline, ASE plays exactly as without it: the deterministic planner's choice is dispatched at once.
 
 ## What it does

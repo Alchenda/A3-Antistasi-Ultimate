@@ -1,6 +1,6 @@
 # Adaptive Strategy Engine (ASE): Design
 
-Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5), 4 (regional budgets), 5 (stealth, bodies, police sweeps), 6 (domains and doctrine), 7 (FPS-scaled patrols, auto-QRF) and 8 (LLM advisor extension and bridge) are implemented, and Phase 9 (documentation) is done.** The runtime self-test passes 203/203 on a local dedicated server, and the extension's `cargo test` 6/6. The in-game checklists are in `TESTING.md` and still pending; until they pass, the master switch stays off by default (D-13). `README.md` is the entry point.
+Status: Phase 0 approved 2026-12-01 (Q1 = a, Q2 = yes, Q3 = yes). **Phases 1 (core framework), 2 (incidents and response ladder), 3 (HEAT, tiers, HQ narrowing, rung 5), 4 (regional budgets), 5 (stealth, bodies, police sweeps), 6 (domains and doctrine), 7 (FPS-scaled patrols, auto-QRF) and 8 (LLM advisor extension and bridge) are implemented, and Phase 9 (documentation) is done.** The runtime self-test passes 204/204 on a local dedicated server, and the extension's `cargo test` 6/6. The in-game checklists are in `TESTING.md` and still pending; until they pass, the master switch stays off by default (D-13). `README.md` is the entry point.
 Branch: `feature/ase`, cut from `feature/ai-audit-implementation` because the fork's 12.4.x AI work lives there.
 
 Paths are relative to `A3A/addons/`. Line numbers are as of commit `a6212ef39`.
@@ -448,7 +448,7 @@ CBA category: `["[Antistasi Ultimate] ASE", "<System>"]`. All settings are `isGl
 | 5 | Stealth + police. **Done** (self-test 150/150; in-game checklist pending) | Suppressed kill near no witnesses → no support call; patrol sees body → `BODY_FOUND` |
 | 6 | 5 domains + doctrine effects. **Done** (self-test 170/170; in-game checklist pending) | Each level reachable via snippet; each fallback exercised on a minimal faction |
 | 7 | FPS tiers, patrol scaling, base and roadblock auto-QRF. **Done** (self-test 186/186; in-game checklist pending) | Forced-FPS snippet switches tiers with hysteresis |
-| 8 | Rust extension + SQF bridge. **Done** (cargo tests 6/6; self-test 203/203 with the real DLL in test mode; a real OpenRouter call is pending) | Game playable without the DLL; timeout and invalid-JSON fallbacks |
+| 8 | Rust extension + SQF bridge. **Done** (cargo tests 6/6; self-test 204/204 with the real DLL in test mode; a real OpenRouter call is pending) | Game playable without the DLL; timeout and invalid-JSON fallbacks |
 | 9 | Docs: SETTINGS, TESTING, LLM, README (final summary). **Done** | — |
 
 The order is the prompt's order, except that the domains (6) come after stealth and police (5). Two domain effects (COIN L2 sweeps and the explosive detector) reuse Phase 5 machinery.
@@ -534,6 +534,7 @@ The order is the prompt's order, except that the domains (6) come after stealth 
 | D-71 | At most 4 requests in flight in the extension | Bounds threads and spend if many incidents arrive at once; refused requests fall back at once. |
 | D-72 | A re-chosen rung sets its own cooldown; the default's cooldown stays | Conservative: neither rung can be spammed by alternating choices. |
 | D-73 | The advisor only re-chooses ladder responses (rungs 1-4) with two or more options | The prompt's "strategic tier, low frequency". HQ raids, doctrine effects, police escalation and the auto-QRF stay deterministic. |
+| D-74 | The LLM advisor is locked off: `fn_llmRequest` returns at once unless `A3U_ASE_llmUnlocked` is true, whatever the `A3U_ASE_llm` checkbox says | Maintainer decision: the host has no extension or key set up yet. The lock is not a CBA setting, so it can't be ticked by accident from Addon Options; the self-test sets it to exercise the bridge. |
 
 ## 12. Maintainer answers (2026-12-01)
 

@@ -40,7 +40,7 @@ _sub = [_cat, "2. Systems"];
 ["A3U_ASE_police", "CHECKBOX", ["Law enforcement phase", "Gunfire in towns brings police first; they sweep and escalate."], _sub, true, true, {}, false] call CBA_fnc_addSetting;
 ["A3U_ASE_perfPatrols", "CHECKBOX", ["FPS-scaled patrols", "Ambient patrol density follows smoothed server/HC FPS."], _sub, true, true, {}, false] call CBA_fnc_addSetting;
 ["A3U_ASE_autoQRF", "CHECKBOX", ["Base/roadblock auto-QRF", "Critically damaged bases and checkpoints dispatch a QRF."], _sub, true, true, {}, false] call CBA_fnc_addSetting;
-["A3U_ASE_llm", "CHECKBOX", ["LLM strategic advisor", "Optional OpenRouter ranking of the deterministic plan (needs the ase_llm server extension)."], _sub, false, true, {}, false] call CBA_fnc_addSetting;
+["A3U_ASE_llm", "CHECKBOX", ["LLM strategic advisor", "Optional OpenRouter ranking of the deterministic plan (needs the ase_llm server extension). Locked off in this build: see docs/ase/LLM.md."], _sub, false, true, {}, false] call CBA_fnc_addSetting;
 
 // --------------------------------------------------------------------------- Regions
 _sub = [_cat, "3. Regions"];

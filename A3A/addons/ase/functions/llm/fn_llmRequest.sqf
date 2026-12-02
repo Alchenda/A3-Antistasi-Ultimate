@@ -18,6 +18,9 @@ FIX_LINE_NUMBERS()
 */
 
 params ["_record", "_options", "_default", "_entry"];
+// Locked off for now (D-74): the Addon Options checkbox alone does nothing. To unlock, set
+// A3U_ASE_llmUnlocked = true on the server (the self-test does), or change the default below.
+if !(missionNamespace getVariable ["A3U_ASE_llmUnlocked", false]) exitWith { false };
 if (!ASE_FLAG("A3U_ASE_llm")) exitWith { false };
 _options = _options select { (_x select 0) in [1, 2, 3, 4] };
 if (count _options < 2) exitWith { false };
