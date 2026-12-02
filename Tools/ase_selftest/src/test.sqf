@@ -174,7 +174,7 @@ private _lastInc = { private _l = _st2 get "incidents"; _l param [count _l - 1, 
 
 call _clearInc;
 private _rec = ["KILL_INF", [3000, 3000, 0], Occupants, 1, "test"] call A3U_ASE_fnc_reportIncident;
-["T101 incident recorded", count _rec == 8 && { count (_st2 get "incidents") == 1 } && { (_rec select 6) isNotEqualTo "" }] call ASET_fnc_check;
+["T101 incident recorded", count _rec == 9 && { count (_st2 get "incidents") == 1 } && { (_rec select 6) isNotEqualTo "" }] call ASET_fnc_check;
 ["T102 unknown type rejected", (["NOPE", [1, 1], Occupants, 1] call A3U_ASE_fnc_reportIncident) isEqualTo []] call ASET_fnc_check;
 ["T103 rebel side rejected", (["KILL_INF", [1, 1], teamPlayer, 1] call A3U_ASE_fnc_reportIncident) isEqualTo []] call ASET_fnc_check;
 for "_i" from 1 to 60 do { ["KILL_INF", [100, 100], Occupants, 1, "test"] call A3U_ASE_fnc_reportIncident };
@@ -301,6 +301,8 @@ _occ setVariable ["unitPrefix", "police"];
 private _n = count (_st2 get "incidents");
 [_occ, _occ, _occ] call A3U_ASE_fnc_onEntityKilled;
 ["T152 non-rebel killer ignored", count (_st2 get "incidents") == _n] call ASET_fnc_check;
+// the infantry kills above would be "prior contact" for the ambush rule once serverTime moves on
+_st2 set ["incidents", []];
 private _veh = createVehicle ["B_MRAP_01_F", [3050, 3000, 0], [], 0, "NONE"];
 _veh setVariable ["ownerSide", Occupants];
 [_veh, _rebel, _rebel] call A3U_ASE_fnc_onEntityKilled;
@@ -491,7 +493,7 @@ if ((_savedInfo select 0) isEqualTo -1) then { A3A_curHQInfoOcc = nil } else { A
 if ((_savedInfo select 1) isEqualTo -1) then { A3A_curHQInfoInv = nil } else { A3A_curHQInfoInv = _savedInfo select 1 };
 if (_savedPool3 isEqualTo -1) then { A3A_resourcesDefenceOcc = nil } else { A3A_resourcesDefenceOcc = _savedPool3 };
 if (_savedStrikes3 isEqualTo -1) then { A3A_supportStrikes = nil } else { A3A_supportStrikes = _savedStrikes3 };
-missionNamespace setVariable ["A3U_ASE_lockdownMarkers", nil, true];
+missionNamespace setVariable ["A3U_ASE_lockdownMarkers", nil, true]; A3U_ASE_lockdownSent = nil;
 A3U_ASE_ladder = true;
 
 // ===================================================================== Phase 4: regional budgets + spendMul
@@ -866,6 +868,180 @@ private _e7 = ["ASETESTPOL4", Occupants, _pq, false, false, false] call A3U_ASE_
 { _x params ["_n", "_v"]; missionNamespace setVariable [_n, [_v, nil] select (_v isEqualTo "ASET_nil")] } forEach _saved5;
 _st5 set ["bodies", []]; _st5 set ["incidents", []];
 A3U_ASE_ladder = true; A3U_ASE_heat = true; A3U_ASE_budgets = true;
+
+// ===================================================================== Phase 6: domains, doctrine, explosive detection
+A3U_ASE_ladder = false; A3U_ASE_heat = false; A3U_ASE_budgets = false; A3U_ASE_stealth = false;
+A3U_ASE_domains = true;
+A3U_ASE_domainGain = 1; A3U_ASE_domainHalfLife = 90; A3U_ASE_doctrineHyst = 10; A3U_ASE_doctrineMinDwell = 10;
+private _st6 = A3U_ASE_state;
+private _regs6 = _st6 get "regions";
+{ _y set ["domains", [0, 0, 0, 0, 0]]; _y set ["doctrine", [0, 0, 0, 0, 0]]; _y set ["doctrineSince", [-1e6, -1e6, -1e6, -1e6, -1e6]] } forEach _regs6;
+_st6 set ["globalDoctrine", [0, 0, 0, 0, 0]];
+_st6 set ["incidents", []]; _st6 set ["activeResponses", []];
+_st6 set ["doctrineCd", createHashMap];
+call A3U_ASE_fnc_doctrinePublish;
+private _savedPool6 = missionNamespace getVariable ["A3A_resourcesDefenceOcc", "ASET_nil"];
+A3A_resourcesDefenceOcc = 100000;
+private _last6 = { private _l = A3U_ASE_state get "incidents"; _l param [count _l - 1, []] };
+
+["T500 doctrine functions and settings", !isNil "A3U_ASE_fnc_domainTick" && { !isNil "A3U_ASE_fnc_onLocationSpawn" } && { (missionNamespace getVariable ["A3U_ASE_domainHalfLife", -1]) == 90 }] call ASET_fnc_check;
+
+// feeding
+private _op6 = (outposts select { sidesX getVariable [_x, sideUnknown] == Occupants }) select 0;
+private _r6 = [_op6] call A3U_ASE_fnc_regionOf;
+private _reg6 = _regs6 get _r6;
+private _p6 = markerPos _op6;
+// keep the incident-driven effects quiet (they would call supports at the setup screen)
+{ (_st6 get "doctrineCd") set [_x, 1e9] } forEach ["indirect:" + _r6, "sniper:" + _r6, "recon:occ", "sead:occ"];
+["AMBUSH", _p6, Occupants, 1, "test", false] call A3U_ASE_fnc_reportIncident;
+["KILL_POLICE", _p6, Occupants, 1, "test", false] call A3U_ASE_fnc_reportIncident;
+private _fac = (factories + resourcesX) select 0;
+["INFRA_LOST", _p6, Occupants, 1, _fac, false] call A3U_ASE_fnc_reportIncident;
+["INFRA_LOST", _p6, Occupants, 1, _op6, false] call A3U_ASE_fnc_reportIncident;
+format ["domains after feed: %1", _reg6 get "domains"] call ASET_fnc_log;
+["T501 incidents feed their domains (AMBUSH asym 8, KILL_POLICE coin 4, factory -> logistics 10, outpost -> base 10)", (_reg6 get "domains") isEqualTo [0, 10, 10, 4, 8]] call ASET_fnc_check;
+A3U_ASE_domainGain = 2;
+["KILL_AIR", _p6, Occupants, 1, "test", false] call A3U_ASE_fnc_reportIncident;
+A3U_ASE_domainGain = 1;
+["T502 domain gain", ((_reg6 get "domains") select 0) == 16] call ASET_fnc_check;
+
+private _lvs = [[24, 0], [25, 0], [80, 0], [70, 3], [60, 3], [42, 2], [36, 2]] apply { _x call A3U_ASE_fnc_doctrineLevelOf };
+format ["levels: %1", _lvs] call ASET_fnc_log;
+["T503 levels 25/50/75 with hysteresis 10", _lvs isEqualTo [0, 1, 3, 3, 2, 2, 1]] call ASET_fnc_check;
+
+// tick: decay, level change, event, publish, dwell
+ASET_doc = [];
+private _ehD = ["A3U_ASE_doctrine", { ASET_doc pushBack _this }] call CBA_fnc_addEventHandler;
+_reg6 set ["domains", [0, 0, 0, 0, 60]];
+[60] call A3U_ASE_fnc_domainTick;
+private _asym = (_reg6 get "domains") select 4;
+format ["tick: asym %1 doctrine %2 events %3", _asym, _reg6 get "doctrine", ASET_doc] call ASET_fnc_log;
+["T504 tick decays scores (90 min half-life) and sets the level", abs (_asym - 60 * 0.5 ^ (60 / 5400)) < 0.001 && { ((_reg6 get "doctrine") select 4) == 2 }] call ASET_fnc_check;
+["T505 doctrine change raises the doctrine event", (ASET_doc findIf { _x isEqualTo [_r6, 4, 0, 2] }) != -1] call ASET_fnc_check;
+["T506 published for the region's markers (any machine reads it)", ([_op6] call A3U_ASE_fnc_doctrineAt) isEqualTo [0, 0, 0, 0, 2]] call ASET_fnc_check;
+_reg6 set ["domains", [0, 0, 0, 0, 90]];
+[60] call A3U_ASE_fnc_domainTick;
+private _lvDwell = ((_reg6 get "doctrine") select 4);
+(_reg6 get "doctrineSince") set [4, -1e6];
+[60] call A3U_ASE_fnc_domainTick;
+["T507 minimum dwell holds a level, then it moves", _lvDwell == 2 && { ((_reg6 get "doctrine") select 4) == 3 }] call ASET_fnc_check;
+["A3U_ASE_doctrine", _ehD] call CBA_fnc_removeEventHandler;
+private _g = (_st6 get "globalDomains") select 4;
+private _col = (values _regs6) apply { (_x get "domains") select 4 }; _col sort false;
+["T508 global score = mean of the top three regions", abs (_g - ((_col select [0, 3]) call BIS_fnc_arithmeticMean)) < 0.001] call ASET_fnc_check;
+
+// COIN L2 (police at any town incident) and L3 (checkpoint strictness)
+if (_townOcc isNotEqualTo []) then {
+    private _tp = markerPos (_townOcc select 0);
+    private _tr = [_tp] call A3U_ASE_fnc_regionOf;
+    private _treg = _regs6 get _tr;
+    _st6 set ["incidents", []];
+    { _y set ["cooldowns", createHashMap] } forEach _regs6;
+    private _trec = [serverTime, "GUNFIRE_TOWN", _tp, Occupants, 0.2, 0.5, _tr, "test"];
+    (_st6 get "incidents") pushBack _trec;
+    private _q0 = [_trec] call A3U_ASE_fnc_planResponse;
+    _treg set ["doctrine", [0, 0, 0, 2, 0]];
+    private _q1 = [_trec] call A3U_ASE_fnc_planResponse;
+    format ["COIN L2: %1 -> %2", _q0, _q1] call ASET_fnc_log;
+    ["T510 COIN L2: a minor town incident gets police", (_q0 select 0) == 0 && { (_q1 select 0) == 1 }] call ASET_fnc_check;
+    _treg set ["doctrine", [0, 0, 0, 3, 0]];
+    call A3U_ASE_fnc_doctrinePublish;
+    private _lock = missionNamespace getVariable ["A3U_ASE_lockdownMarkers", []];
+    ["T511 COIN L3: checkpoint strictness for the region (HEAT off)", ((_treg get "markers") - _lock) isEqualTo []] call ASET_fnc_check;
+    _treg set ["doctrine", [0, 0, 0, 0, 0]];
+    call A3U_ASE_fnc_doctrinePublish;
+    ["T512 strictness withdrawn with the level", ((_treg get "markers") arrayIntersect (missionNamespace getVariable ["A3U_ASE_lockdownMarkers", []])) isEqualTo []] call ASET_fnc_check;
+} else { "T510-T512 skipped: no Occupant town" call ASET_fnc_log };
+
+// Asym L3: ambush pushes killZones
+if (isNil "killZones") then { "T513 skipped: killZones not created at the setup screen" call ASET_fnc_log } else {
+    _reg6 set ["doctrine", [0, 0, 0, 0, 3]];
+    private _bases = (airportsX + milbases + outposts) select { sidesX getVariable [_x, sideUnknown] == Occupants && { markerPos _x distance2D _p6 < 5000 } };
+    private _before = _bases apply { count (killZones getVariable [_x, []]) };
+    ["AMBUSH", _p6, Occupants, 1, "test", false] call A3U_ASE_fnc_reportIncident;
+    private _after = _bases apply { count (killZones getVariable [_x, []]) };
+    format ["killZones: %1 bases, before %2 after %3", count _bases, _before, _after] call ASET_fnc_log;
+    ["T513 Asym L3: an ambush is added to the killZones of nearby bases", _bases isNotEqualTo [] && { (_after findIf { true }) != -1 } && { _after isEqualTo (_before apply { _x + 1 }) }] call ASET_fnc_check;
+    { killZones setVariable [_x, [], true] } forEach _bases;
+};
+
+// cooldown bookkeeping of the incident-driven effects (reveal path; no rebels there so nothing to send)
+_reg6 set ["doctrine", [2, 0, 0, 0, 0]];
+(_st6 get "doctrineCd") deleteAt "recon:occ";
+["KILL_AIR", _p6, Occupants, 1, "test", false, _p6 vectorAdd [300, 0, 0]] call A3U_ASE_fnc_reportIncident;
+["T514 Air L2 fires on an aircraft loss with a known origin (cooldown armed)", ((_st6 get "doctrineCd") getOrDefault ["recon:occ", 0]) > serverTime && { (((call _last6) select 8) distance2D (_p6 vectorAdd [300, 0, 0])) < 1 }] call ASET_fnc_check;
+_reg6 set ["doctrine", [0, 0, 0, 0, 0]];
+
+// explosive detection and doctrine detachments in the kill pass
+private _grpR6 = createGroup [teamPlayer, true];
+private _reb6 = _grpR6 createUnit ["I_G_Soldier_F", _p6 vectorAdd [400, 0, 0], [], 0, "NONE"];
+private _veh6 = createVehicle ["B_MRAP_01_F", _p6 vectorAdd [300, 300, 0], [], 0, "NONE"];
+_veh6 setVariable ["ownerSide", Occupants];
+[_veh6] call A3U_ASE_fnc_watchExplosive;
+["T520 explosive watch installed on a local vehicle", _veh6 getVariable ["A3U_ASE_watchExplosive", false]] call ASET_fnc_check;
+_st6 set ["incidents", []];
+_veh6 setVariable ["A3U_ASE_explosive", true];
+[_veh6, _reb6, _reb6] call A3U_ASE_fnc_onEntityKilled;
+["T521 mined vehicle -> EXPLOSIVE", ((call _last6) param [1, ""]) == "EXPLOSIVE"] call ASET_fnc_check;
+_st6 set ["incidents", []];
+_veh6 setVariable ["A3U_ASE_convoy", true];
+[_veh6, _reb6, _reb6] call A3U_ASE_fnc_onEntityKilled;
+private _t6 = (_st6 get "incidents") apply { _x select 1 };
+["T522 mined convoy vehicle -> CONVOY_HIT and EXPLOSIVE", ("CONVOY_HIT" in _t6) && { "EXPLOSIVE" in _t6 }] call ASET_fnc_check;
+private _grpO6 = createGroup [Occupants, true];
+private _det = _grpO6 createUnit ["B_Soldier_F", _p6, [], 0, "CAN_COLLIDE"];
+_det setPosATL _p6;
+_det setVariable ["A3U_ASE_extraMarker", _op6];
+(_st6 get "baseHits") deleteAt _op6;
+[_det, _reb6, _reb6] call A3U_ASE_fnc_onEntityKilled;
+["T523 a detachment soldier killed at its base counts as base assault, not transit", _op6 in (_st6 get "baseHits")] call ASET_fnc_check;
+{ deleteVehicle _x } forEach [_reb6, _veh6, _det];
+
+// doctrine detachments at a spawning location
+if (isNil "A3A_faction_occ") then { "T530 skipped: factions not loaded at the setup screen" call ASET_fnc_log } else {
+    _reg6 set ["doctrine", [0, 0, 3, 0, 0]];
+    call A3U_ASE_fnc_doctrinePublish;
+    [_op6, "Outpost", true] call A3U_ASE_fnc_onLocationSpawn;
+    sleep 4;
+    private _eg = (missionNamespace getVariable ["A3U_ASE_extraGroups", createHashMap]) getOrDefault [_op6, []];
+    private _egUnits = 0; { _egUnits = _egUnits + count units _x } forEach _eg;
+    format ["detachments at %1: %2 groups %3 units, tagged %4", _op6, count _eg, _egUnits, (_eg findIf { (units _x findIf { (_x getVariable ["A3U_ASE_extraMarker", ""]) != _op6 }) != -1 }) == -1] call ASET_fnc_log;
+    ["T530 Base L3: three detachments spawn with the location (military, elite, special forces)", count _eg == 3 && { _egUnits > 0 }] call ASET_fnc_check;
+    [_op6, "Outpost", false] call A3U_ASE_fnc_onLocationSpawn;
+    sleep 0.5;
+    ["T531 detachments removed when the location despawns", (_eg findIf { !isNull _x && { (units _x) isNotEqualTo [] } }) == -1 && { !(_op6 in A3U_ASE_extraGroups) }] call ASET_fnc_check;
+    _reg6 set ["doctrine", [0, 0, 0, 0, 0]];
+    call A3U_ASE_fnc_doctrinePublish;
+    [_op6, "Outpost", true] call A3U_ASE_fnc_onLocationSpawn;
+    sleep 1;
+    ["T532 no doctrine -> no detachment", !(_op6 in A3U_ASE_extraGroups)] call ASET_fnc_check;
+    [_op6, "Outpost", false] call A3U_ASE_fnc_onLocationSpawn;
+};
+
+// persistence and the flag off
+_reg6 set ["doctrine", [1, 0, 2, 0, 3]];
+_reg6 set ["domains", [30, 0, 55, 0, 80]];
+private _sd9 = createHashMap; [_sd9] call A3U_ASE_fnc_onGameSave;
+call ASET_fnc_reset;
+missionNamespace setVariable ["A3U_ASE_doctrinePub", nil, true]; A3U_ASE_doctrineSent = nil;
+[_sd9] call A3U_ASE_fnc_onGameLoad;
+call A3U_ASE_fnc_init;
+["T540 doctrine survives save/load and is republished at init", (((A3U_ASE_state get "regions") get _r6) get "doctrine") isEqualTo [1, 0, 2, 0, 3] && { ([_op6] call A3U_ASE_fnc_doctrineAt) isEqualTo [1, 0, 2, 0, 3] }] call ASET_fnc_check;
+A3U_ASE_domains = false;
+private _reg9 = (A3U_ASE_state get "regions") get _r6;
+private _dBefore = +(_reg9 get "domains");
+["AMBUSH", _p6, Occupants, 1, "test", false] call A3U_ASE_fnc_reportIncident;
+[60] call A3U_ASE_fnc_domainTick;
+call A3U_ASE_fnc_doctrinePublish;
+["T541 domains off: no feeding, no decay, nothing published, doctrineAt zero", (_reg9 get "domains") isEqualTo _dBefore && { ([_op6] call A3U_ASE_fnc_doctrineAt) isEqualTo [0, 0, 0, 0, 0] } && { count (missionNamespace getVariable ["A3U_ASE_doctrinePub", createHashMap]) == 0 }] call ASET_fnc_check;
+
+// restore
+A3A_resourcesDefenceOcc = [_savedPool6, nil] select (_savedPool6 isEqualTo "ASET_nil");
+A3U_ASE_domains = true;
+{ _y set ["domains", [0, 0, 0, 0, 0]]; _y set ["doctrine", [0, 0, 0, 0, 0]] } forEach (A3U_ASE_state get "regions");
+missionNamespace setVariable ["A3U_ASE_doctrinePub", nil, true]; A3U_ASE_doctrineSent = nil;
+missionNamespace setVariable ["A3U_ASE_lockdownMarkers", nil, true]; A3U_ASE_lockdownSent = nil;
+A3U_ASE_ladder = true; A3U_ASE_heat = true; A3U_ASE_budgets = true; A3U_ASE_stealth = true;
 
 // leave the server as upstream again
 call ASET_fnc_reset;
