@@ -59,6 +59,24 @@ class CfgFunctions
             class bodyResolve {};
             class onCivFiredNear {};
         };
+        class domains
+        {
+            file = QPATHTOFOLDER(functions\domains);
+            class domainAdd {};
+            class domainTick {};
+            class doctrineLevelOf {};
+            class doctrinePublish {};
+            class doctrineAt {};
+            class doctrineReact {};
+            class doctrineSEAD {};
+            class counterDrone {};
+            class onLocationSpawn {};
+            class spawnExtras {};
+            class onAIVehicle {};
+            class watchExplosive {};
+            class coinSniper {};
+            class coinSniperRoutine {};
+        };
         class response
         {
             file = QPATHTOFOLDER(functions\response);

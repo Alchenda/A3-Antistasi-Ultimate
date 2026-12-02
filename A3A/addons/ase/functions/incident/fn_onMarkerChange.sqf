@@ -26,4 +26,5 @@ private _sev = call {
 };
 if (_sev < 0) exitWith {};
 
-["INFRA_LOST", markerPos _marker, _loser, _sev, "markerChange", false] call A3U_ASE_fnc_reportIncident;
+// the source is the captured marker: Logistics vs Base doctrine (A3U_ASE_fnc_domainAdd)
+["INFRA_LOST", markerPos _marker, _loser, _sev, _marker, false] call A3U_ASE_fnc_reportIncident;

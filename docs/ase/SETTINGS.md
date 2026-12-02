@@ -97,3 +97,12 @@ The ladder's per-rung thresholds, costs, cooldowns, caps and hold times are fixe
 | `A3U_ASE_townGunfireCooldown` | slider | 60 | 15–300 s | no | Each town reports rebel gunfire near civilians at most once per this interval. |
 | `A3U_ASE_sweepTime` | slider | 6 | 2–20 min | no | How long police search after arriving. ×1.5 at HEAT Alert or above. |
 | `A3U_ASE_evidenceThreshold` | slider | 3 | 1–10 | no | Police escalate to a heavy QRF at this much evidence. Bodies found and quiet kills count 2, other incidents 1 (300 m, last 30 min). |
+
+## 8. Adaptive doctrine
+
+| Variable | Type | Default | Range | Restart | Effect |
+|---|---|---|---|---|---|
+| `A3U_ASE_domainGain` | slider | 1 | 0.25–3 | no | Multiplies how much each incident adds to the five domain scores. Levels start at 25, 50 and 75 (DESIGN 5.6). |
+| `A3U_ASE_domainHalfLife` | slider | 90 | 10–600 min | no | Domain scores halve after this long without matching incidents. Time only passes while players are on. |
+| `A3U_ASE_doctrineHyst` | slider | 10 | 0–20 | no | A level is left only when its score falls this far below the level's threshold. |
+| `A3U_ASE_doctrineMinDwell` | slider | 10 | 0–60 min | no | A region (or the global doctrine) keeps a level at least this long before it changes again. |

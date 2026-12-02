@@ -24,7 +24,7 @@ FIX_LINE_NUMBERS()
 if (!isServer) exitWith { _this remoteExecCall ["A3U_ASE_fnc_reportIncident", 2]; [] };
 if (!ASE_MASTER || { !ASE_READY }) exitWith { [] };
 
-params [["_type", "", [""]], ["_pos", [], [[]]], ["_side", sideUnknown, [sideUnknown]], ["_sev", 1, [0]], ["_source", "", [""]], ["_dispatch", true, [true]]];
+params [["_type", "", [""]], ["_pos", [], [[]]], ["_side", sideUnknown, [sideUnknown]], ["_sev", 1, [0]], ["_source", "", [""]], ["_dispatch", true, [true]], ["_origin", [], [[]]]];
 
 private _types = call A3U_ASE_fnc_incidentTypes;
 if !(_type in _types) exitWith { Warning_1("ASE: unknown incident type %1 ignored",_type); [] };
@@ -37,7 +37,8 @@ private _state = ASE_STATE;
 private _pos2D = [_pos select 0, _pos select 1];
 private _regionId = [_pos2D] call A3U_ASE_fnc_regionOf;
 private _value = (_types get _type) select 0;
-private _record = [serverTime, _type, _pos2D, _side, _sev, _value, _regionId, _source];
+private _origin2D = if (count _origin >= 2) then { [_origin select 0, _origin select 1] } else { [] };
+private _record = [serverTime, _type, _pos2D, _side, _sev, _value, _regionId, _source, _origin2D];
 
 private _incidents = _state get "incidents";
 _incidents pushBack _record;
@@ -45,6 +46,7 @@ if (count _incidents > ASE_INCIDENT_CAP) then { _incidents deleteAt 0 };
 
 ASE_LOG_4("ASE incident %1 sev %2 region %3 source %4",_type,_sev toFixed 2,_regionId,_source);
 [_record] call A3U_ASE_fnc_heatAdd;
+[_record] call A3U_ASE_fnc_domainAdd;
 [ASE_EVENT_INCIDENT, [_record]] call A3U_ASE_fnc_raise;
 
 if (_dispatch && { ASE_FLAG("A3U_ASE_ladder") }) then {
@@ -64,5 +66,8 @@ if (_dispatch && { ASE_FLAG("A3U_ASE_ladder") }) then {
         ASE_LOG_3("ASE ladder: %1 -> no response (score %2; %3)",_type,_score toFixed 2,_reason);
     };
 };
+
+// doctrine effects that answer this incident (Air L2/L3, COIN L1, Asym L1/L3)
+[_record] call A3U_ASE_fnc_doctrineReact;
 
 _record

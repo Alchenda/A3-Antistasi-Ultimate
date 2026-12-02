@@ -202,3 +202,44 @@ Same setup as Phase 2. Use debug logging and dump with `[] remoteExec ["A3U_ASE_
 | 5.8 | Let the police see you, or shoot one | `sweep escalates (rebels found)` or `(police lost)`, then `ASE response #N: rung 3` (if affordable) and HEAT +5. |
 | 5.9 | Evidence: make 2 quiet kills whose bodies are found near a town, then trigger police there | `sweep escalates (evidence N)`. |
 | 5.10 | Turn stealth off (Addon Options), then repeat 5.1 | The normal upstream reaction, and no body is tracked. |
+
+---
+
+## Phase 6: domains and doctrine
+
+### Automated (`run_selftest.ps1`), last result 170/170 PASS (Phases 1-6)
+- **Feeding:** `AMBUSH`, `KILL_POLICE`, `INFRA_LOST` of a factory and of an outpost feed Asymmetric 8, COIN 4, Logistics 10 and Base 10. `A3U_ASE_domainGain` 2 doubles a feed.
+- **Levels:** the 25 / 50 / 75 thresholds with hysteresis 10.
+- **Tick:** a 90 min half-life decay, the level change, the `A3U_ASE_doctrine` event, the published map read back by `fn_doctrineAt`, the minimum dwell holding a level, and the global score as the mean of the top three regions.
+- **COIN:** L2 turns a below-threshold town incident into police; L3 puts the region into the checkpoint list with HEAT off, and the list is withdrawn with the level.
+- **Asymmetric L3:** an ambush adds the nearest marker to the `killZones` of the 4 nearby bases.
+- **Air L2:** fires on an aircraft loss with a known origin (the record carries the origin) and arms its cooldown.
+- **Kill pass:** the explosive watch installs on a local vehicle; a tagged vehicle gives `EXPLOSIVE`, a tagged convoy vehicle `CONVOY_HIT` + `EXPLOSIVE`; a dead detachment soldier counts as base assault.
+- **Persistence and the flag:** doctrine survives save and load and is republished at init. With the flag off nothing is fed, nothing decays, nothing is published and `fn_doctrineAt` returns zeros.
+- **Skipped at the setup screen:** the detachment spawn (T530-T532) needs the faction data, which only exists in a running campaign.
+- **Not covered automatically:** the actual spawns and AI behaviour of every effect: detachments, escorts, snipers, SEAD and indirect fire, aircraft height, the `Dammaged` tag from a real mine.
+
+### In-game checklist
+Same setup as Phase 2. Doctrine levels are set directly with `debugSet`; `regionId` is a region from the dump (an airport or military base marker), and the five numbers are `[air, logistics, base, coin, asym]`.
+
+```sqf
+["doctrine", "<regionId>", [0, 0, 3, 0, 0]] remoteExec ["A3U_ASE_fnc_debugSet", 2];
+["globalDoctrine", "", [1, 0, 0, 0, 0]] remoteExec ["A3U_ASE_fnc_debugSet", 2];
+[] remoteExec ["A3U_ASE_fnc_debugDump", 2];
+```
+
+| # | Do | Expect |
+|---|---|---|
+| 6.1 | Base 3 in a region, then approach one of its outposts until it spawns | `ASE doctrine: 3 detachment group(s) added at <outpost>`; three extra groups patrol it. Leave until it despawns: the groups are gone (dump: no detachments). |
+| 6.2 | Base 3, with a headless client connected | Same as 6.1; the RPT line is in the HC's log. |
+| 6.3 | Logistics 3, approach a roadblock in that region | One extra fireteam at the roadblock. |
+| 6.4 | Logistics 2 in the origin region of a convoy mission | The convoy has 2 more escort vehicles than usual. |
+| 6.5 | Global Air 1, then watch an enemy helicopter spawn | It flies noticeably higher (about 150 m). |
+| 6.6 | Air 3 in a region, then shoot down an aircraft there | `ASE doctrine Air L3: SEAD at ...`: CAS or mortar comes to your firing position within a few minutes. |
+| 6.7 | COIN 1, shoot near civilians in an enemy town | `COIN L1: sniper pair from ... to overwatch ...`; a sniper pair moves to high ground near the town. |
+| 6.8 | Asym 1, ambush a convoy or patrol (or kill a vehicle with a mine) | `Asym L1: indirect fire at ...`. |
+| 6.9 | Destroy an enemy car with a mine or satchel | The dump's last incident is `EXPLOSIVE`, not `KILL_VEH`. |
+| 6.10 | Asym 2, fly a rebel UAV over that region | `Asym L2: rebel UAV ... revealed to N groups`; enemy AA engages it. |
+| 6.11 | Asym 3, ambush in that region | `Asym L3: ... added to the killZones`; later convoys avoid that base pair. |
+| 6.12 | Real play: lose an outpost, then wait 10+ min | The region's Base domain is 10+ and the dump shows it decaying. |
+| 6.13 | Turn the domains flag off | Nothing above happens, and the convoy escort count is normal. |

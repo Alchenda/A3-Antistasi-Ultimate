@@ -152,3 +152,22 @@ _sub = [_cat, "7. Stealth and police"];
 ["A3U_ASE_evidenceThreshold", "SLIDER",
     ["Police evidence threshold", "Police escalate to a heavy QRF when the evidence near the sweep reaches this: bodies found and quiet kills count 2, other incidents 1 (last 30 min, 300 m)."],
     _sub, [1, 10, 3, 0], true, {}, false] call CBA_fnc_addSetting;
+
+// --------------------------------------------------------------------------- Adaptive doctrine (Phase 6)
+_sub = [_cat, "8. Adaptive doctrine"];
+
+["A3U_ASE_domainGain", "SLIDER",
+    ["Doctrine learning rate", "Multiplies how much each incident adds to the five domain scores (air, logistics, base, COIN, asymmetric). Levels at 25 / 50 / 75."],
+    _sub, [0.25, 3, 1, 2], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_domainHalfLife", "SLIDER",
+    ["Doctrine memory half-life (min)", "Domain scores halve after this long without matching incidents (only while players are on)."],
+    _sub, [10, 600, 90, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_doctrineHyst", "SLIDER",
+    ["Doctrine hysteresis", "A doctrine level is left only when its score falls this far below the level's threshold."],
+    _sub, [0, 20, 10, 0], true, {}, false] call CBA_fnc_addSetting;
+
+["A3U_ASE_doctrineMinDwell", "SLIDER",
+    ["Doctrine minimum dwell (min)", "A region keeps a doctrine level at least this long before it changes again."],
+    _sub, [0, 60, 10, 0], true, {}, false] call CBA_fnc_addSetting;

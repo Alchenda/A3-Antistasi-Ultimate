@@ -335,6 +335,8 @@ if (_convoyType isEqualTo "Ammunition") then
 
 // Initial escort vehicles, 0-1 for SP, 1-2 for 10+
 private _countX = round ((A3A_balancePlayerScale min 1.5) + random 0.5 + ([-0.75, 0.25] select _difficult));
+// ASE hook: Logistics doctrine of the origin region adds escorts (L1 +1, L2+ +2); always 0 while ASE or its domains are off
+if (missionNamespace getVariable ["A3U_ASE_enabled", false]) then { _countX = _countX + (2 min ((([_mrkOrigin] call A3U_ASE_fnc_doctrineAt) select 1))) };
 for "_i" from 1 to _countX do
 {
     sleep 2;

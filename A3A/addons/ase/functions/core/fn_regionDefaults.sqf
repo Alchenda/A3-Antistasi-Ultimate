@@ -25,7 +25,7 @@ createHashMapFromArray [
     ["budgetWeight", [0, 0]],                   // infrastructure weight held (transient)
     ["domains", [0, 0, 0, 0, 0]],               // ASE_DOM_* scores
     ["doctrine", [0, 0, 0, 0, 0]],              // ASE_DOM_* levels 0..3
-    ["doctrineSince", [0, 0, 0, 0, 0]],         // serverTime of last level change (hysteresis dwell)
+    ["doctrineSince", [-1e6, -1e6, -1e6, -1e6, -1e6]], // serverTime of last level change (dwell; none yet)
     ["baseDamage", createHashMap],              // marker -> [lossFrac, serverTimeOfLastUpdate]
     ["cooldowns", createHashMap]                // response rung -> serverTime when usable again
 ]

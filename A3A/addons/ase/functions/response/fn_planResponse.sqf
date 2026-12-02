@@ -14,7 +14,8 @@ FIX_LINE_NUMBERS()
 
     HEAT tier rules (DESIGN.md 5.5, only while A3U_ASE_heat is on):
       tier 0 Routine   rungs 3 and 4 refused (ladder at most rung 2)
-      tier >= 1 Alert  a town incident always gets at least police (rung 1 threshold waived)
+      tier >= 1 Alert  a town incident always gets at least police (rung 1 threshold waived);
+                       COIN doctrine L2 does the same (search sweeps, DESIGN.md 5.6)
       tier 4 Hunt      rung 5 (HQ raid, A3U_ASE_fnc_rungHQRaid) is legal when the score meets its
                        threshold, the side's HQ search circle contains Synd_HQ, the side does not
                        already know the HQ (A3A_curHQInfo < 1) and the side's 60 min cooldown is over
@@ -79,6 +80,8 @@ private _maxConc = missionNamespace getVariable ["A3U_ASE_maxConcurrent", 4];
 private _pool = missionNamespace getVariable [["A3A_resourcesDefenceInv", "A3A_resourcesDefenceOcc"] select (_side == Occupants), 0];
 private _vehCost = missionNamespace getVariable ["A3A_balanceVehicleCost", 110];
 private _budgetOn = ASE_FLAG("A3U_ASE_budgets");
+// COIN doctrine L2 (search sweeps): like HEAT Alert, every town incident gets at least police
+private _coinSweeps = ASE_FLAG("A3U_ASE_domains") && { ((_region getOrDefault ["doctrine", [0, 0, 0, 0, 0]]) select ASE_DOM_COIN) >= 2 };
 private _avail = [1e9, [_regionId, _side] call A3U_ASE_fnc_budgetAvailable] select _budgetOn;
 private _cooldowns = _region getOrDefault ["cooldowns", createHashMap];
 private _troopsNear = -1 != (missionNamespace getVariable ["A3A_supportStrikes", []]) findIf {
@@ -91,7 +94,7 @@ private _reason = "";
 private _reasonSet = false;
 for "_r" from ASE_RUNG_MAX to 1 step -1 do {
     private _why = call {
-        if (_score < (ASE_RUNG_THRESH select _r) && { !(_r == 1 && { _tier >= 1 } && { _townCtx }) }) exitWith { "below threshold" };
+        if (_score < (ASE_RUNG_THRESH select _r) && { !(_r == 1 && { _tier >= 1 || { _coinSweeps } } && { _townCtx }) }) exitWith { "below threshold" };
         if (_tier == 0 && { _r >= 3 }) exitWith { "heat tier 0 caps at rung 2" };
         if (_r == 1 && { !_townCtx }) exitWith { "not a town incident" };
         if (_r == 1 && { !ASE_FLAG("A3U_ASE_police") }) exitWith { "police flag off" };

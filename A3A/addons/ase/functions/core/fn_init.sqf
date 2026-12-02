@@ -90,6 +90,11 @@ if (ASE_FLAG("A3U_ASE_heat")) then { call A3U_ASE_fnc_publishLockdown };
 [0, false] call A3U_ASE_fnc_budgetTick;
 [true] call A3U_ASE_fnc_budgetSync;
 
+// Doctrine levels are saved: publish them for spawn-side code (server and headless clients).
+_state set ["globalDoctrineSince", [-1e6, -1e6, -1e6, -1e6, -1e6]];
+_state set ["doctrineCd", createHashMap];
+call A3U_ASE_fnc_doctrinePublish;
+
 Info_2("ASE initialised in %1 ms (%2 regions)",round ((diag_tickTime - _t0) * 1000),count _regions);
 
 [ASE_EVENT_STATEREADY, [_status]] call FUNCMAIN(triggerLocalEvent);

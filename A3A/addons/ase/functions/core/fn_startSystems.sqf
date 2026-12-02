@@ -24,6 +24,11 @@ A3U_ASE_ehEntityKilled = addMissionEventHandler ["EntityKilled", { _this call A3
 [CBA_EVENT_SERVER_MARKER_CHANGE, { _this call A3U_ASE_fnc_onMarkerChange }] call FUNCMAIN(addEventHandler);
 [CBA_EVENT_SERVER_AGGROUPDATE_DONE, { call A3U_ASE_fnc_tick }] call FUNCMAIN(addEventHandler);
 
+// Doctrine: spawn-time effects (detachments at locations, aircraft height, explosive watch).
+// Headless clients register their own SPAWN_LOCATION handler in fn_postInit.
+[CBA_EVENT_SERVER_SPAWN_LOCATION, { _this call A3U_ASE_fnc_onLocationSpawn }] call FUNCMAIN(addEventHandler);
+[CBA_EVENT_SERVER_INIT_AI_VEHICLE, { _this call A3U_ASE_fnc_onAIVehicle }] call FUNCMAIN(addEventHandler);
+
 // Body discovery: self-rescheduling 10 s scan (idle while the stealth flag is off).
 [{ call A3U_ASE_fnc_bodyScan }, [], ASE_BODYSCAN_PERIOD] call CBA_fnc_waitAndExecute;
 

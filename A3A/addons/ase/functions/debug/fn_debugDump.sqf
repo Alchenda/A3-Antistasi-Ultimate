@@ -35,7 +35,10 @@ if (!ASE_READY) exitWith {
 private _state = ASE_STATE;
 _lines pushBack format ["schema=%1 world=%2 regions=%3 markers=%4 wStart=%5",
     _state get "schemaVersion", _state get "worldName", count (_state get "regions"), count (_state get "markerRegion"), _state get "wStart"];
-_lines pushBack format ["globalDomains [air log base coin asym]=%1 globalDoctrine=%2", _state get "globalDomains", _state get "globalDoctrine"];
+_lines pushBack format ["globalDomains [air log base coin asym]=%1 globalDoctrine=%2 | doctrine published for %3 markers | detachments %4 | effect cooldowns %5",
+    (_state get "globalDomains") apply { round _x }, _state get "globalDoctrine", count (missionNamespace getVariable ["A3U_ASE_doctrinePub", createHashMap]),
+    (missionNamespace getVariable ["A3U_ASE_extraGroups", createHashMap]) apply { [_x, count _y] },
+    (keys (_state getOrDefault ["doctrineCd", createHashMap])) select { ((_state get "doctrineCd") get _x) > serverTime }];
 { _lines pushBack format ["hqSearch %1: centre=%2 radius=%3 weight=%4", _x, _y select 0, round (_y select 1), (_y select 2) toFixed 2] } forEach (_state get "hqSearch");
 _lines pushBack format ["HQ knowledge occ=%1 inv=%2 (1 = HQ attackable) | Synd_HQ at %3 | hqRaid ready at %4 | lockdown markers %5",
     (missionNamespace getVariable ["A3A_curHQInfoOcc", 0]) toFixed 3, (missionNamespace getVariable ["A3A_curHQInfoInv", 0]) toFixed 3,

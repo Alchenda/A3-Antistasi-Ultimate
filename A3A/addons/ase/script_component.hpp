@@ -68,6 +68,10 @@
 #define ASE_BODYSCAN_PERIOD 10
 #define ASE_QUIET_DEFER 2
 
+// Doctrine (Phase 6)
+#define ASE_DOCTRINE_T [25, 50, 75]
+#define ASE_DOM_NAMES ["Air", "Logistics", "Base", "COIN", "Asymmetric"]
+
 // Live server state (nil until A3U_ASE_fnc_init has run).
 #define ASE_STATE (missionNamespace getVariable ["A3U_ASE_state", createHashMap])
 #define ASE_READY (!isNil "A3U_ASE_state")

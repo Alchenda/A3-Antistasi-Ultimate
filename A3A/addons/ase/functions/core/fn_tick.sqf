@@ -8,7 +8,7 @@ FIX_LINE_NUMBERS()
     Phase 2: expires finished responses and trims the detector scratch state.
     Phase 3: HEAT decay, tiers, HQ search decay and the Hunt knowledge gain (A3U_ASE_fnc_heatTick).
     Phase 4: regional budgets - charge new support spends, then ledger income and caps.
-    Later phases add domain decay (6) here.
+    Phase 6: domain decay, doctrine levels and the counter-drone reveal (A3U_ASE_fnc_domainTick).
 */
 
 if (!ASE_READY) exitWith {};
@@ -22,6 +22,7 @@ if (ASE_FLAG("A3U_ASE_budgets")) then {
     call A3U_ASE_fnc_budgetSync;
     [_dt, true] call A3U_ASE_fnc_budgetTick;
 };
+[_dt] call A3U_ASE_fnc_domainTick;
 
 // Responses past their end time free their per-region / global slot.
 private _active = _state get "activeResponses";

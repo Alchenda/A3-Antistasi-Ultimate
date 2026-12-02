@@ -11,9 +11,14 @@ FIX_LINE_NUMBERS()
         never destroys ASE campaign data. They do not affect gameplay.
       - SERVER_INIT_DONE: builds the live state and starts the ASE handlers (startSystems),
         only if the ASE master switch is on.
-    Headless clients / players: nothing (ladder police routines arrive by remoteExec).
+    Headless clients: the SPAWN_LOCATION handler for doctrine detachments (locations they spawn
+      raise the event locally). It checks the master switch and the published doctrine itself.
+    Players: nothing (ladder police routines arrive by remoteExec).
 */
 
+if (!isServer && { !hasInterface }) exitWith {
+    [CBA_EVENT_SERVER_SPAWN_LOCATION, { _this call A3U_ASE_fnc_onLocationSpawn }] call FUNCMAIN(addEventHandler);
+};
 if (!isServer) exitWith {};
 
 [CBA_EVENT_SERVER_GAME_LOAD, { _this call A3U_ASE_fnc_onGameLoad }] call FUNCMAIN(addEventHandler);

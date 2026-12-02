@@ -30,6 +30,7 @@ private _state = ASE_STATE;
 
 if (_field in ["globalDomains", "globalDoctrine", "wStart"]) exitWith {
     _state set [_field, +_value];
+    if (_field isEqualTo "globalDoctrine") then { call A3U_ASE_fnc_doctrinePublish };
     Info_2("ASE debugSet: %1 = %2",_field,_value);
     true
 };
@@ -61,5 +62,6 @@ private _done = 0;
     _done = _done + 1;
 } forEach _ids;
 
+if (_field isEqualTo "doctrine") then { call A3U_ASE_fnc_doctrinePublish };
 Info_3("ASE debugSet: %1 applied to %2 region(s) value %3",_field,_done max 0,_value);
 _done > 0
