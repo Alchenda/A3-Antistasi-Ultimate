@@ -287,3 +287,24 @@ A3U_mutualSupport_minGarrison = 1;   // Min garrison squads a donor must retain 
 // Crew bail from burning/disabled vehicles
 A3U_tacticalAI_crewBail      = true;  // Master toggle: vehicle crew bail out when vehicle damage exceeds threshold.
 A3U_crewBail_damageThreshold = 0.7;   // Vehicle damage (0..1) above which the crew bails out.
+
+////////////////////////////////////////
+//  REBEL WATCHPOST SPOTTING          ///
+//  (SCRT_fnc_outpost_watchpostSpotting)
+////////////////////////////////////////
+// A spawned watchpost scans for enemies in line of sight, reveals them to its own team, and radios
+// what it knows to nearby rebel garrisons. Night/fog shrink the radius using the A3U_nightAir_* anchors.
+Info("Initialising Ultimate: watchpost spotting variables");
+
+A3U_watchpost_spotting        = true;  // Master toggle: watchposts actively spot (reveal) nearby enemies.
+A3U_watchpost_interval        = 10;    // Loop sleep (s) between spotting scans per watchpost.
+A3U_watchpost_radius          = 1000;  // Daytime spotting radius (m) around the watchpost.
+A3U_watchpost_nightRadiusMul  = 0.5;   // Radius multiplier at full darkness/fog (blends from 1 by darkness).
+A3U_watchpost_maxTargets      = 24;    // Max enemy contacts (nearest first) evaluated per scan.
+A3U_watchpost_minVisibility   = 0.3;   // Min line-of-sight visibility (0..1, checkVisibility) for a contact to count as seen.
+A3U_watchpost_revealKnowledge = 2.5;   // Knowledge (0..4) given to the watchpost for a fully visible contact at point-blank range.
+A3U_watchpost_farFactor       = 0.6;   // Knowledge multiplier at the edge of the spotting radius (linear falloff from 1).
+A3U_watchpost_shareIntel      = true;  // Toggle: watchposts radio known contacts to friendly rebel garrisons.
+A3U_watchpost_shareMinKnowledge = 1.5; // Min watchpost knowsAbout before a contact is reported.
+A3U_watchpost_shareMul        = 0.8;   // Shared knowledge = watchpost knowledge x this (radio reports are less precise).
+A3U_watchpost_shareRadius     = 1500;  // A garrison receives a contact only if it is within this distance (m) of that garrison.

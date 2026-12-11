@@ -17,6 +17,9 @@ _groupX setCombatMode "GREEN";
 	[_x,_markerX] spawn A3A_fnc_FIAinitBases;
 } forEach units _groupX;
 
+// Lookout: reveal nearby enemies to the team and radio them to friendly garrisons.
+[_markerX, _groupX] spawn SCRT_fnc_outpost_watchpostSpotting;
+
 private _campfire = createVehicle ["Land_Campfire_F", _positionX];
 private _tent = ["Land_TentDome_F", getPosWorld _campfire] call BIS_fnc_createSimpleObject;
 _tent setDir (random 360);

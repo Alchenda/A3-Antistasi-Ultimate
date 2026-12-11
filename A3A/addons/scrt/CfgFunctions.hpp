@@ -143,6 +143,8 @@ class CfgFunctions {
 			file = QPATHTOFOLDER(Outpost);
 			class outpost_createWatchpost {};
 			class outpost_createWatchpostDistance {};
+			class outpost_watchpostSpotting {};
+			class outpost_watchpostReceiveIntel {};
 			class outpost_createRoadblock {};
 			class outpost_createRoadblockDistance {};
 			class outpost_createAa {};
