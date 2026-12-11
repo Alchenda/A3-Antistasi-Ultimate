@@ -748,6 +748,7 @@ class CfgFunctions
             class SUP_SAM {};
             class SUP_SAMAvailable {};
             class SUP_SAMRoutine {};
+            class SUP_SAMRebelAmmo {};
             class SUP_tank {};
             class SUP_tankAvailable {};
             class SUP_tankRoutine {};

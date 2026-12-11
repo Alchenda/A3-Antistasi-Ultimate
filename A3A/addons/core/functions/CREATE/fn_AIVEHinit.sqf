@@ -75,6 +75,22 @@ if (_side == teamPlayer && {_veh isKindOf "Air"} && {!(_veh getVariable ["A3U_ai
 	}];
 };
 
+// Unlimited ammo for rebel-owned SAM launchers (MIM-145 / S-750 and template variants): rebels have no way to
+// rearm them. Attached BEFORE the already-initialised early-exit so captured, garaged and re-initialised
+// launchers are all covered. The server-side loop only refills while ownerSide == teamPlayer, so enemy
+// launchers are unaffected until captured. See fn_SUP_SAMRebelAmmo / A3U_samRebel* in fn_initVarUltimate.sqf.
+if (_veh isKindOf "LandVehicle") then {
+	private _samKinds = ["SAM_System_03_base_F", "SAM_System_04_base_F", "B_SAM_System_03_F", "O_SAM_System_04_F"];
+	{
+		private _tmpl = (missionNamespace getVariable [_x, createHashMap]) getOrDefault ["vehicleSam", ""];
+		if (_tmpl isEqualType "") then { _tmpl = [_tmpl] };
+		_samKinds append (_tmpl select { _x isEqualType "" && { _x != "" } });
+	} forEach ["A3A_faction_occ", "A3A_faction_inv"];
+	if (_samKinds findIf { _veh isKindOf _x } != -1) then {
+		[_veh] remoteExecCall ["A3A_fnc_SUP_SAMRebelAmmo", 2];
+	};
+};
+
 if !(isNil { _veh getVariable "ownerSide" }) exitWith {
 	// vehicle already initialized, just swap side and exit
 	[_veh, _side, true] call A3A_fnc_vehKilledOrCaptured;

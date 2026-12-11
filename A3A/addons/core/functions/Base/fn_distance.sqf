@@ -40,44 +40,83 @@ Example: [] spawn A3A_fnc_distance;
 // caller's scope: _marker, _position, _unitsByMarker, _markerIndexOn, _dormancyOn,
 // _dormancyRadius, and the already-computed hostile entity arrays passed via _this.
 // _this = [<array of hostile-entity arrays>]
-// If no hostile entity sits within _dormancyRadius of the marker, foot units are put
-// to sleep with disableAI "PATH" (they stop patrolling/pathfinding but still aim+fire).
-// If a hostile is close, previously-dormant units are woken back up.
+// If the garrison is quiet (no hostile near the marker's footprint and no local unit
+// already in COMBAT), foot units are put to sleep with disableAI "PATH" (they stop
+// patrolling/pathfinding but still aim+fire). Otherwise dormant units are woken.
 // Only "PATH" is touched; TARGET/AUTOTARGET/FSM are left intact so defenders fight.
+//
+// Wake conditions (any one wakes the whole marker):
+//  - a hostile within _dormancyRadius of the marker's EDGE (radius + marker extent), so
+//    large airbases/milbases aren't asleep while a fight happens at their perimeter;
+//  - any local garrison unit already in COMBAT behaviour, i.e. the garrison has contact
+//    (covers long-range engagements from outside the wake radius);
+//  - dormancy switched off at runtime (releases everyone we put to sleep).
+// A dormant unit that has mounted a vehicle/static is also woken (a driver needs PATH).
+//
+// Locality: sleeping only applies to units local to this machine (the server). Waking is
+// routed with remoteExec to wherever the unit is local NOW, so a unit that changed owner
+// after being put to sleep can still be released.
 private _applyDormancy = {
     params ["_hostileArrays"];
 
-    if (!_dormancyOn) exitWith {};
     // need the index to know the marker's foot units cheaply; bail if it is off
     if (!_markerIndexOn) exitWith {};
 
     private _units = _unitsByMarker getOrDefault [_marker, []];
     if (_units isEqualTo []) exitWith {};
 
-    // native, cheap: is any pre-filtered hostile entity within the wake radius?
-    private _hostileClose = false;
-    {
-        if (_x inAreaArray [_position, _dormancyRadius, _dormancyRadius] isNotEqualTo []) exitWith { _hostileClose = true; };
-    } forEach _hostileArrays;
+    private _wake = !_dormancyOn;
 
-    if (_hostileClose) then {
-        // wake anyone we previously put to sleep. disableAI/enableAI must run where the
-        // unit is LOCAL (HC offload safety); skip non-local units this sweep.
+    if (!_wake) then {
+        // wake radius measured from the marker's edge, not its centre
+        private _size = getMarkerSize _marker;
+        private _wakeR = _dormancyRadius + ((_size select 0) max (_size select 1));
         {
-            if (local _x && { _x getVariable ["A3A_dormant", false] }) then {
-                _x enableAI "PATH";
+            if (_x inAreaArray [_position, _wakeR, _wakeR] isNotEqualTo []) exitWith { _wake = true; };
+        } forEach _hostileArrays;
+    };
+
+    if (!_wake) then {
+        // garrison already has contact: the engine flips units to COMBAT on detection
+        _wake = (_units findIf { local _x && { behaviour _x == "COMBAT" } }) != -1;
+    };
+
+    {
+        private _dormant = _x getVariable ["A3A_dormant", false];
+        if (_wake || { !isNull objectParent _x }) then {
+            if (_dormant) then {
+                [_x, "PATH"] remoteExec ["enableAI", _x];
                 _x setVariable ["A3A_dormant", false];
             };
-        } forEach _units;
-    } else {
-        // nobody hostile nearby: sleep foot units' pathfinding (keep them shooting)
-        {
-            if (local _x && { isNull objectParent _x } && { !(_x getVariable ["A3A_dormant", false]) }) then {
+        } else {
+            // Only sleep units whose PATH is currently on: never adopt a unit that another
+            // system deliberately pinned (fn_milBuildings, fn_createAIMilAdmin, ...), or
+            // waking it later would set it walking. Skip units mid-maneuver.
+            if (!_dormant
+                && { local _x }
+                && { _x checkAIFeature "PATH" }
+                && { !(_x getVariable ["maneuvering", false]) }) then {
                 _x disableAI "PATH";
                 _x setVariable ["A3A_dormant", true];
             };
-        } forEach _units;
-    };
+        };
+    } forEach _units;
+};
+
+// SIMULATION RECONCILE helper (HC freeze race).
+// Called from an ENABLED marker that is staying ENABLED this pass. Any unit of an ENABLED
+// marker should be simulated. A headless client spawning garrison units decides whether to
+// freeze them from its own replicated copy of the spawner state (fn_NATOinit,
+// fn_FIAinitBASES), and that freeze request can reach the server AFTER the marker's one-shot
+// unfreeze pass has run, or before the unit was in this sweep's index. Such units would
+// stay frozen (standing still, and dying without a death animation) until the marker
+// cycles again. Re-assert simulation every sweep so a stray freeze lasts at most ~1 s.
+// Nothing freezes units of an ENABLED marker legitimately, so this is safe.
+private _reconcileSimulation = {
+    if (!_markerIndexOn) exitWith {};
+    {
+        if (!simulationEnabled _x) then { _x enableSimulationGlobal true; };
+    } forEach (_unitsByMarker getOrDefault [_marker, []]);
 };
 
 private _processOccupantMarker = {
@@ -96,6 +135,7 @@ private _processOccupantMarker = {
                 || { _marker in forcedSpawn } }) exitWith {
                     // (P8) marker stays ENABLED: run engagement dormancy. Hostiles to an
                     // Occupant garrison are rebels (teamPlayer) and invaders.
+                    call _reconcileSimulation;
                     [[_teamplayer, _invaders]] call _applyDormancy;
                 };
 
@@ -242,6 +282,7 @@ private _processFIAMarker = {
                 || { _marker in forcedSpawn } }}) exitWith {
                     // (P8) marker stays ENABLED: run engagement dormancy. Hostiles to an
                     // FIA (rebel) garrison are occupants, invaders and enemy players.
+                    call _reconcileSimulation;
                     [[_occupants, _invaders, _players]] call _applyDormancy;
                 };
 
@@ -370,6 +411,7 @@ private _processInvaderMarker = {
                 || { _marker in forcedSpawn } }) exitWith {
                     // (P8) marker stays ENABLED: run engagement dormancy. Hostiles to an
                     // Invader garrison are rebels (teamPlayer) and occupants.
+                    call _reconcileSimulation;
                     [[_teamplayer, _occupants]] call _applyDormancy;
                 };
 
@@ -600,6 +642,15 @@ do
     then
     {
         _counter = 0;
+
+        // STANDING-CORPSE FIX: a unit killed while its simulation was disabled (garrison of a
+        // DISABLED marker shot from beyond spawn range, or a stray HC freeze) never plays its
+        // death animation and stays upright. Dead units drop out of allUnits, so the marker
+        // unfreeze passes never see them again. Re-enable simulation on any frozen corpse so it
+        // falls. Nothing freezes dead bodies deliberately.
+        {
+            if (!simulationEnabled _x) then { _x enableSimulationGlobal true; };
+        } forEach allDeadMen;
 
         // only count one spawner per vehicle
         _occupants = units Occupants select { _x getVariable ["spawner", false] and _x == effectiveCommander vehicle _x };

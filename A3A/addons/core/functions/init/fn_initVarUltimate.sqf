@@ -98,6 +98,12 @@ A3U_samAltMax           = 200;   // Target AGL (m) at/above which acquisition ga
 A3U_samAcqGainMax       = 0.1;   // Maximum acquisition gain per tick (clear LOS, high altitude).
 A3U_samContactShareTime = 60;    // Seconds a SAM contact is datalinked to the rest of the side (stock was 300 = 5 min).
 
+// Rebel-owned SAM launchers (MIM-145 / S-750 etc.) have no rearm path, so they get unlimited ammo while
+// their ownerSide is the rebels (capture, garage). Merely UAV-connecting to an enemy launcher does not count.
+// (fn_SUP_SAMRebelAmmo, hooked from fn_AIVEHinit)
+A3U_samRebelUnlimitedAmmo = true; // Master switch.
+A3U_samRebelAmmoInterval  = 2;    // Seconds between refill checks (lower = refills sooner after each launch).
+
 ////////////////////////////////////////
 //  NIGHT AIR STEALTH                 ///
 //  (fn_nightAirStealth, fn_NATOinit) ///
@@ -187,8 +193,8 @@ A3U_groundDet_nightCeilDist  = 250;   // Distance (m) beyond which night knowled
 Info("Initialising Ultimate: performance marker index / dormancy / soft cap variables");
 
 A3U_perf_markerIndex         = true;  // Enable the cached nearestFriendlyMarker index (reduces repeated radius searches).
-A3U_dormancy_enabled         = true;  // Enable dormancy: groups far from players are put to sleep until approached.
-A3U_dormancy_wakeRadius      = 300;   // Radius (m) a player must approach a dormant group to wake it up.
+A3U_dormancy_enabled         = true;  // Enable dormancy: idle server-owned garrison units stop pathfinding (still aim/fire) until woken. Setting false at runtime wakes them.
+A3U_dormancy_wakeRadius      = 300;   // Distance (m) from the marker's EDGE (marker extent is added) at which a hostile wakes the garrison. Any garrison unit in COMBAT also wakes it.
 A3U_maxActiveAISoft          = 0;     // Aggregate soft cap on active AI groups; 0 = disabled. When > 0 excess groups stay dormant.
 
 ////////////////////////////////////////
