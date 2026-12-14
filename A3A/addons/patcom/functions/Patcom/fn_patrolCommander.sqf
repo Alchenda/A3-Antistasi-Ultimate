@@ -37,6 +37,9 @@ if (units _group isEqualTo []) exitWith {
     };
 };
 
+// Tactical brain (docs/TACTICAL_BRAIN.md): while it runs a group in contact, PATCOM stands aside.
+if (_group getVariable ["A3A_tacBrainActive", false]) exitWith {};
+
 private _knownEnemies = [_group] call A3A_fnc_patrolGetEnemies;
 private _patrolParams = _group getVariable "PATCOM_Patrol_Params";
 private _currentOrders = _patrolParams # 0;
@@ -60,8 +63,13 @@ if (PATCOM_DEBUG) then {
 };
 
 if (_currentOrders == "Patrol_Attack") exitWith {
-    // Give group waypoint to nearest Known Enemy.
-    [_group, _knownEnemies] call A3A_fnc_patrolAttack;
+    // A group with known enemies is handed to the tactical brain when it is eligible (toggle
+    // A3U_tacticalAI_brain). Otherwise, or if the brain declines, the stock attack order applies.
+    private _brainTookOver = _knownEnemies isNotEqualTo [] && {[_group, "contact"] call A3A_fnc_tacWake};
+    if (!_brainTookOver) then {
+        // Give group waypoint to nearest Known Enemy.
+        [_group, _knownEnemies] call A3A_fnc_patrolAttack;
+    };
 };
 
 if (_currentOrders == "Patrol_Defend") exitWith {

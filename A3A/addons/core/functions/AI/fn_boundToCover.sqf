@@ -23,7 +23,6 @@ Example: [_units, _nearX] spawn A3A_fnc_boundToCover;
 
 params ["_units", "_nearX"];
 
-if (!isServer) exitWith {};
 if (!(missionNamespace getVariable ["A3U_tacticalAI_coverAdvance", true])) exitWith {};
 if (isNil "_units" || {_units isEqualTo []}) exitWith {};
 if (isNil "_nearX" || {isNull _nearX}) exitWith {};

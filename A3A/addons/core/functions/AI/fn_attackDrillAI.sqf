@@ -145,6 +145,11 @@ while {true} do
 				{
 				[_groupX, _objectivesX] call A3A_fnc_focusFire;
 				};
+			// Radio net (docs/TACTICAL_BRAIN.md): QRF/assault groups report their contacts too (throttled inside)
+			if (missionNamespace getVariable ["A3U_tacticalAI_radio", true]) then
+				{
+				[_groupX] call A3A_fnc_tacRadioReport;
+				};
 			_soldiers = ((units _groupX) select {[_x] call A3A_fnc_canFight}) - [_groupX getVariable ["mortarX",objNull]];
 			_numSoldiers = count _soldiers;
 

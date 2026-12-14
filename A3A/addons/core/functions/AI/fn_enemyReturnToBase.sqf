@@ -34,6 +34,9 @@ private _fnc_nearestBase = {
 private _AIScriptHandle = _group getVariable "A3A_AIScriptHandle";
 if (!isNil "_AIScriptHandle") then { terminate _AIScriptHandle; };   // _group setVariable ["A3A_AIScriptHandle", nil] };
 
+// ...and the tactical brain, which would otherwise keep issuing orders over the return trip
+[_group, true] call A3A_fnc_tacRelease;
+
 // Remove any current waypoints
 // Turns out that this is actually bugged (for infantry?) and followed vs visible waypoints desync in unpredictable ways
 while {waypoints _group isNotEqualTo []} do { deleteWaypoint [_group, 0] };

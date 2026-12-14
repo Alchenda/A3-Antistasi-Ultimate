@@ -23,7 +23,6 @@ Example: [_units, _nearX, _building] spawn A3A_fnc_clearBuilding;
 
 params ["_units", "_nearX", "_building"];
 
-if (!isServer) exitWith {};
 if (!(missionNamespace getVariable ["A3U_tacticalAI_buildingClear", true])) exitWith {};
 if (isNil "_units" || {_units isEqualTo []}) exitWith {};
 if (isNull _building) exitWith {};

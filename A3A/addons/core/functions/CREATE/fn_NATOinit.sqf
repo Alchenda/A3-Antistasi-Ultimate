@@ -99,6 +99,22 @@ if (_unit isKindOf "Man" && {missionNamespace getVariable ["A3U_tacticalAI_suppr
         if ((time - (_unit getVariable ["A3A_lastSupp", -99])) < (missionNamespace getVariable ["A3U_supp_throttle", 1])) exitWith {};
         _unit setVariable ["A3A_lastSupp", time];
         [_unit, _firer, _distance] call A3A_fnc_reactSuppression;
+        // enemy fire close by: the group leader reacts now, not on the next PATCOM tick
+        [group _unit, "fire", _firer] call A3A_fnc_tacWake;
+    }];
+};
+
+// Individual danger reactions (docs/TACTICAL_BRAIN.md): a blast nearby or a hit puts the man down
+// for a moment and wakes his group's tactical brain.
+if (_unit isKindOf "Man" && {missionNamespace getVariable ["A3U_tacticalAI_danger", true]}) then {
+    _unit addEventHandler ["Explosion", {
+        params ["_unit", "_damage", ["_source", objNull]];
+        if (_damage > 0.01) then { [_unit, "explosion", _source] call A3A_fnc_tacDangerReact };
+        nil     // never a number: a numeric return would override the blast damage
+    }];
+    _unit addEventHandler ["Hit", {
+        params ["_unit", "_source"];
+        [_unit, "hit", _source] call A3A_fnc_tacDangerReact;
     }];
 };
 

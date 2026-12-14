@@ -308,3 +308,134 @@ A3U_watchpost_shareIntel      = true;  // Toggle: watchposts radio known contact
 A3U_watchpost_shareMinKnowledge = 1.5; // Min watchpost knowsAbout before a contact is reported.
 A3U_watchpost_shareMul        = 0.8;   // Shared knowledge = watchpost knowledge x this (radio reports are less precise).
 A3U_watchpost_shareRadius     = 1500;  // A garrison receives a contact only if it is within this distance (m) of that garrison.
+
+////////////////////////////////////////
+//  TACTICAL BRAIN                    ///
+//  (fn_tacBrain, fn_tacAssess,       ///
+//   fn_tacSelect, fn_tac<Tactic>)    ///
+////////////////////////////////////////
+// A leader-level combat brain for the PATCOM garrison / patrol groups (the bulk of the AI), which
+// otherwise only get a search-and-destroy waypoint. On contact the leader assesses what the group
+// knows, picks ONE tactic (hold, suppress, flank, assault, ambush, hide, withdraw) and holds it for
+// a commitment time. Runs only while a group is in contact. See docs/TACTICAL_BRAIN.md.
+Info("Initialising Ultimate: tactical brain variables");
+
+A3U_tacticalAI_brain         = true;  // Master toggle. false = stock PATCOM search-and-destroy behaviour.
+A3U_brain_rebelGarrisons     = true;  // Also run the brain for rebel AI garrison groups (never for player-led groups).
+A3U_brain_maxActive          = 24;    // Max groups under the brain at once, per machine (server / each HC). Extra groups use stock PATCOM.
+A3U_brain_tick               = 5;     // Seconds between assess-decide-act cycles of a group in contact.
+A3U_brain_range              = 600;   // Known enemies beyond this distance (m) are ignored by the assessment.
+A3U_brain_contactTimeout     = 75;    // Seconds without a known enemy before the group is handed back to PATCOM.
+A3U_brain_unknownTimeout     = 40;    // Seconds the brain stays up after fire from an enemy it cannot place.
+A3U_brain_hintError          = 25;    // Error (deg, +/-) on the bearing a group remembers fire coming from.
+A3U_brain_debug              = false; // Log every tactic change to the RPT and publish the group var A3A_tacTactic (3D text too with PATCOM_DEBUG).
+
+// Decision
+A3U_brain_commitTime         = 25;    // Seconds a tactic is held before the leader may reconsider (forced events override).
+A3U_brain_fuzz               = 0.2;   // Random noise on each tactic score. 0 = always the top-scoring tactic (robotic).
+A3U_brain_inertia            = 0.15;  // Score bonus of the tactic already in progress.
+A3U_brain_nearDist           = 80;    // Below this distance (m) the fight is "close" (favours assault).
+A3U_brain_farDist            = 250;   // Above this distance (m) the fight is "far" (favours hold / suppress).
+// Per-tactic bias added to the score: positive = chosen more often, negative = less, -10 = never.
+A3U_brain_biasHOLD           = 0;
+A3U_brain_biasSUPPRESS       = 0;
+A3U_brain_biasFLANK          = 0;
+A3U_brain_biasASSAULT        = 0;
+A3U_brain_biasAMBUSH         = 0;
+A3U_brain_biasHIDE           = 0;
+A3U_brain_biasWITHDRAW       = 0;
+
+// Personality (drawn once per group; aggression drives flank / assault, see fn_tacTraits)
+A3U_brain_aggrMilitia        = 0.3;   // Base aggression (0..1) of militia groups.
+A3U_brain_aggrPolice         = 0.25;  // Base aggression of police groups.
+A3U_brain_aggrRegular        = 0.5;   // Base aggression of regular army groups (and rebels).
+A3U_brain_aggrElite          = 0.75;  // Base aggression of SF / elite groups.
+A3U_brain_aggrSpread         = 0.15;  // Random +/- applied per group so two squads of one type differ.
+
+// Tethers
+A3U_brain_garrisonLeash      = 120;   // Garrison groups maneuver at most this far (m) beyond their patrol radius.
+A3U_brain_patrolLeash        = 500;   // Patrol groups maneuver at most this far (m) from their patrol centre.
+
+// Movement and cover
+A3U_brain_coverRadius        = 35;    // Search radius (m) for a man's individual cover.
+A3U_brain_reissueTime        = 10;    // Seconds between re-issuing the orders of a running tactic.
+A3U_brain_moveTimeout        = 45;    // Seconds before an individual move order is considered done regardless.
+
+// Suppression
+A3U_brain_suppressCooldownMG    = 12; // Seconds between suppression bursts of machine gunners / mounted gunners.
+A3U_brain_suppressCooldownRifle = 30; // Seconds between suppression bursts of riflemen (ammunition discipline).
+A3U_brain_suppressDuration      = 10; // Length (s) of one suppression burst.
+
+// Flank
+A3U_brain_flankMinUnits      = 2;     // Min riflemen needed to send a maneuver element.
+A3U_brain_flankAngle         = 70;    // Angle (deg) off the enemy bearing of the form-up point (SF / elite +20).
+A3U_brain_flankStandoff      = 45;    // Min distance (m) from the enemy of the form-up point.
+A3U_brain_flankRetry         = 90;    // Seconds before a group whose flank failed may try another.
+
+// Assault
+A3U_brain_boundDist          = 30;    // Length (m) of one bound.
+A3U_brain_boundInterval      = 8;     // Seconds between bounds (the teams alternate).
+A3U_brain_rushDist           = 40;    // Inside this distance (m) bounding stops and the group goes in.
+A3U_brain_assaultTimeout     = 150;   // Seconds after which a stalled assault is called off.
+
+// Ambush
+A3U_brain_ambushWindow       = 45;    // Seconds after first contact during which an un-engaged group may still set an ambush.
+A3U_brain_ambushRange        = 110;   // Spring distance (m); a disciplined leader lets them 30% closer, a poor one fires 30% earlier.
+A3U_brain_ambushMaxWait      = 90;    // Patience (s) of an average leader before he opens fire anyway.
+
+// Withdraw (the break point itself is A3U_withdraw_confThreshold, the timeout A3U_withdraw_timeout)
+A3U_brain_withdrawDist       = 220;   // Distance (m) a non-garrison group falls back.
+A3U_brain_withdrawCoverTime  = 10;    // Seconds the base of fire covers before it follows.
+A3U_brain_withdrawRetry      = 120;   // Seconds after a withdrawal during which the group holds instead of withdrawing again.
+A3U_brain_withdrawRally      = 0.25;  // Confidence regained on completing a withdrawal.
+
+// Vehicles
+A3U_brain_vehStandoff        = 120;   // Distance (m) vehicles keep from infantry in built-up ground, and close to otherwise.
+A3U_brain_vehEvadeCooldown   = 60;    // Seconds between smoke-and-reverse evasions.
+
+////////////////////////////////////////
+//  RADIO NET                         ///
+//  (fn_tacRadioReport,               ///
+//   fn_tacRadioReceive)              ///
+////////////////////////////////////////
+// Groups in contact report to the friendly groups they can reach. Range depends on what the group
+// carries; the long net is relayed by living radio towers on ground the side still holds. Reports
+// share weak, capped knowledge of GROUND targets only and can bring a nearby patrol over.
+Info("Initialising Ultimate: radio net variables");
+
+A3U_tacticalAI_radio         = true;  // Master toggle for contact reports between groups.
+A3U_radio_interval           = 25;    // Seconds between reports of a group in contact.
+A3U_radio_delay              = 6;     // Seconds a report takes to send. The operator must survive them.
+A3U_radio_rangeShout         = 80;    // Reach (m) of a group with no radio at all.
+A3U_radio_rangePersonal      = 600;   // Reach (m) of personal radios.
+A3U_radio_rangeBackpack      = 2000;  // Reach (m) of a manpack radio / radioman.
+A3U_radio_heightBonus        = 0.1;   // Extra reach per 100 m of sender altitude (fraction, capped at +50%).
+A3U_radio_towerRange         = 2500;  // A manpack within this distance (m) of a living, friendly-held radio tower is relayed...
+A3U_radio_towerMul           = 1.5;   // ...multiplying its reach by this. Destroying or capturing towers removes it.
+A3U_radio_minKnowledge       = 1;     // The sender must know a target at least this well (0..4) to report it.
+A3U_radio_shareMul           = 0.6;   // Receiver knowledge = sender knowledge x this...
+A3U_radio_shareMax           = 1.5;   // ...capped here (0..4). Keep low: a report is an alert, not a firing solution.
+A3U_radio_maxTargets         = 6;     // Max targets per report (nearest first).
+// Responding to a report (roaming patrols only; garrisons use A3U_tacticalAI_mutualSupport)
+A3U_radio_reinforce          = true;  // Toggle: patrols may move to a reported contact.
+A3U_radio_reinforceMax       = 2;     // Max groups one report asks to respond (nearest first).
+A3U_radio_reinforceChance    = 0.35;  // Chance an asked patrol actually goes (elite x1.5, militia / police x0.6).
+A3U_radio_reinforceRange     = 700;   // A patrol only responds to a contact within this distance (m).
+A3U_radio_reinforceStandoff  = 150;   // Responders stop "reinforcing" this far out (m) and sweep in from there.
+A3U_radio_reinforceError     = 60;    // Position error (m) of the reported contact.
+A3U_radio_reinforceTimeout   = 240;   // Seconds a responder keeps going before giving up and returning to its patrol.
+A3U_radio_reinforceCooldown  = 240;   // Seconds before the same patrol considers another report.
+
+////////////////////////////////////////
+//  INDIVIDUAL DANGER REACTIONS       ///
+//  (fn_tacDangerReact, fn_NATOinit)  ///
+////////////////////////////////////////
+// A blast nearby or a hit puts a man on the ground for a moment, knocks his group's confidence and
+// wakes its tactical brain. Complements the passing-rounds reaction (A3U_tacticalAI_suppression).
+Info("Initialising Ultimate: danger reaction variables");
+
+A3U_tacticalAI_danger        = true;  // Master toggle. Read when a unit is created (existing units keep their handlers).
+A3U_danger_throttle          = 3;     // Min seconds between reactions of one man.
+A3U_danger_proneTime         = 6;     // Seconds (+0..3) a man stays down.
+A3U_danger_explosionConfHit  = 0.05;  // Group confidence lost per nearby blast.
+A3U_danger_hitConfHit        = 0.05;  // Group confidence lost per man hit.

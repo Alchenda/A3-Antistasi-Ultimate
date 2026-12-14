@@ -61,12 +61,12 @@ Params later.
   `fn_coverage` to pick a nearby cover object; don't order a suppressed unit to maneuver.
 - Gate: `A3A_tacticalAI_cover`.
 
-### Stage 3 — PLANNED: combat FSM for garrison/patrol groups
-- Give PATCOM combat groups the richer tactical behavior **without** running two controllers: either
-  (a) hand a group from `patrolLoop` to `attackDrillAI` on contact and back when clear, or (b) call the
-  tactical sub-behaviors from `Patrol_Attack`. Must respect the `A3A_AIScriptHandle` single-controller
-  guard. This is the highest-impact and highest-risk stage; prototype on one group type first.
-- Gate: `A3A_tacticalAI_fsm`.
+### Stage 3 — IMPLEMENTED: tactical brain for garrison/patrol groups
+- Built as its own per-group script rather than either option sketched here: on contact a PATCOM
+  group is handed to `A3A_fnc_tacBrain` (assess → pick one tactic → act → report by radio) and handed
+  back when the fight is over. It respects the `A3A_AIScriptHandle` single-controller guard. Design,
+  tunables and verification status: **`docs/TACTICAL_BRAIN.md`**.
+- Gates: `A3U_tacticalAI_brain`, `A3U_tacticalAI_radio`, `A3U_tacticalAI_danger`.
 
 ### Stage 4 — PLANNED: organized retreat & regroup
 - Beyond flee-off-map/surrender: fall back to the nearest defensible friendly position and reform,

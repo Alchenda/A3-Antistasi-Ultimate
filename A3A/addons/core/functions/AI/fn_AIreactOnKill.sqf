@@ -41,6 +41,10 @@ private _activeGroupMembers = (units _group) select {_x call A3A_fnc_canFight};
 //No group member left in fighting condition, no reaction possible
 if(_activeGroupMembers isEqualTo []) exitWith {};
 
+// Tactical brain (docs/TACTICAL_BRAIN.md): a man down is contact even if nobody saw the shooter.
+_group setVariable ["A3A_tacLastHit", time];
+[_group, "kill", _killer] call A3A_fnc_tacWake;
+
 //Call help if possible
 if(_group getVariable ["A3A_canCallSupportAt", -1] < time) then {
     if (radiomanSupport isEqualTo false) then { // use radioman
