@@ -72,10 +72,111 @@ A3U_decoyTickInterval   = 0.25;  // Re-pin cadence (s) while tracking. // perf: 
 ////////////////////////////////////////
 Info("Initialising Ultimate: friendly air defence variables");
 
-A3U_airFlareDecoyChance = 0.5;   // Chance (0..1) deploying flares/chaff actively decoys an inbound missile. 0 = vanilla engine only.
-A3U_airJetLockBreakAlt  = 70;    // Altitude (m AGL) below which a jet-fired missile loses lock (look-down defeat). 0 disables.
+A3U_airFlareDecoyChance = 0.5;   // Chance (0..1) a countermeasure burst decoys inbound missiles. AI-flown friendly aircraft only while A3U_missileDefence_enabled; every aircraft when it is off.
+A3U_airJetLockBreakAlt  = 70;    // Altitude (m AGL) below which a plane-fired missile loses lock in ground clutter. 0 disables.
 A3U_airDamageAbsorb     = 0.2;   // Share (0..1) of each incoming hit absorbed by friendly air. 0 = vanilla, 1 = invulnerable.
-A3U_decoyBurstCooldown  = 2;     // Seconds; collapses one multi-round countermeasure burst into a single decoy window.
+A3U_decoyBurstCooldown  = 2;     // Seconds; collapses one multi-round countermeasure burst into a single roll / missile sweep.
+
+////////////////////////////////////////
+//  SKILL-BASED MISSILE DEFENCE       ///
+//  (fn_airMissileTrack,              ///
+//   fn_airMissileEval,               ///
+//   fn_airMissileSteer,              ///
+//   fn_airThreatHUD)                 ///
+////////////////////////////////////////
+// Every missile fired at a friendly aircraft is tracked for its whole flight. A player pilot beats it by
+// flying, not by a dice roll: beam a radar missile while dumping countermeasures, flare a heat seeker up
+// close while turning across it, put terrain in the way, get into ground clutter, or outrun it. The crew
+// see where the missile is, how long they have, what to do and how close they are to beating it.
+Info("Initialising Ultimate: skill-based missile defence variables");
+
+A3U_missileDefence_enabled = true;  // Master toggle. false = the earlier behaviour (flare dice roll + altitude checked only at launch).
+A3U_missileTick            = 0.1;   // Seconds between rule checks for each inbound missile.
+A3U_missileCMWindow        = 2.5;   // Seconds a countermeasure release counts as "in the air".
+A3U_missileMinDefeatDist   = 150;   // Inside this range (m) countermeasures are too late to work.
+// Radar missiles: fly across the missile's line of sight with countermeasures in the air.
+A3U_missileNotchAngle      = 25;    // Max degrees off a perfect beam (missile at exactly 3 or 9 o'clock = 0).
+A3U_missileNotchMinSpeed   = 30;    // Aircraft speed (m/s) needed for the beam to count.
+A3U_missileNotchTime       = 1.5;   // Seconds of beam + countermeasures needed to break the lock.
+// Heat seekers: countermeasures up close while not flying straight at or away from the missile.
+A3U_missileFlareAngle      = 55;    // Max degrees off the beam (90 - this = how far off nose/tail you must be).
+A3U_missileFlareMaxDist    = 2000;  // Flares only bite inside this range (m); earlier ones are wasted.
+A3U_missileFlareTime       = 0.6;   // Seconds of the above needed to decoy the missile.
+A3U_missileProgressDecay   = 3;     // Seconds for a full progress bar to drain once the conditions lapse.
+// Any missile.
+A3U_missileMaskTime        = 1;     // Seconds of terrain between missile and aircraft that break the lock. 0 disables.
+A3U_missileDeckTime        = 1.5;   // Seconds below A3U_airJetLockBreakAlt that lose a plane-fired missile. 0 disables.
+A3U_missileOutrunGrace     = 4;     // Seconds after launch before the outrun rule is considered.
+A3U_missileOutrunClosing   = 20;    // Closing speed (m/s) below which the missile is no longer catching the aircraft.
+A3U_missileOutrunTime      = 2;     // Seconds it must stay below that to be written off. 0 disables.
+A3U_missileMaxFlight       = 35;    // Seconds after which any tracked missile is spent. 0 disables.
+// What a beaten missile does (fn_airMissileSteer).
+A3U_missileDeflectAngle    = 10;    // Degrees off the aircraft a beaten missile is turned (towards the countermeasures / the ground).
+A3U_missileTurnRate        = 60;    // Degrees per second it turns there.
+// Crew information.
+A3U_missileHUD_enabled     = true;  // Server-wide: show the inbound-missile warning and the result. Each player can also turn it off for themselves in Addon Options (A3U_setting_missileWarning).
+A3U_missileHUD_interval    = 0.5;   // Seconds between warning updates sent to the crew.
+A3U_airThreatCall_enabled  = true;  // Tell the crew when an enemy fighter is hunting them, with bearing and range.
+A3U_airThreatCall_interval = 20;    // Seconds between repeats of that call while the fighter presses.
+
+////////////////////////////////////////
+//  ENEMY FIGHTER WEAPONS DISCIPLINE  ///
+//  (fn_asfFireControl,               ///
+//   fn_asfLockStep)                  ///
+////////////////////////////////////////
+// The enemy air superiority fighter no longer empties its rails from beyond visual range. It carries a
+// load that grows with the war tier, must build a radar lock the hunted pilot can see and break, fires one
+// missile at a time, and has no radar shot at close range or at helicopters and slow propeller aircraft -
+// so the fight closes to heat seekers and guns.
+Info("Initialising Ultimate: enemy fighter weapons discipline variables");
+
+A3U_asfFireControl_enabled = true;  // Master toggle. false = the engine AI fires its full loadout as it likes.
+A3U_asfTick                = 0.5;   // Seconds between fire-control decisions.
+A3U_asfRadarByTier         = [0, 0, 0, 1, 1, 2, 2, 3, 4, -1];  // Radar missiles carried at war tier 1..10. -1 = the full loadout.
+A3U_asfIRByTier            = [2, 2, 2, 2, 3, 3, 4, 4, -1, -1]; // Heat seekers carried at war tier 1..10. -1 = the full loadout.
+A3U_asfShotGap             = 15;    // Min seconds between two missile launches (and never a second missile while one is in the air).
+A3U_asfReleaseTimeout      = 3;     // Seconds a released missile may take to leave the rail before it is taken back.
+// Radar shots.
+A3U_asfRadarMinRange       = 2000;  // No radar shot inside this range (m): the merge is heat seekers and guns.
+A3U_asfRadarMaxRange       = 10000; // No radar shot beyond this range (m).
+A3U_asfRadarCone           = 50;    // The target must be within this many degrees of the fighter's nose to be locked.
+A3U_asfRadarMinTargetSpeed = 450;   // Aircraft with a lower top speed (km/h, from config) never get a radar shot. Helicopters never do.
+A3U_asfLockTime            = 6;     // Seconds of clear line of sight, in the cone, at altitude, for a full lock.
+A3U_asfLockLossTime        = 2;     // Seconds of a broken condition that drain a full lock.
+A3U_asfLockAltFull         = 300;   // Target height (m) at which the lock builds at full speed; it slows to nothing at A3U_airJetLockBreakAlt.
+// Heat-seeker shots.
+A3U_asfIRMinRange          = 300;   // No heat-seeker shot inside this range (m).
+A3U_asfIRMaxRange          = 3000;  // No heat-seeker shot beyond this range (m).
+A3U_asfIRCone              = 40;    // The target must be within this many degrees of the fighter's nose.
+A3U_asfIRTime              = 2;     // Seconds it must stay there, in clear line of sight, before the shot.
+
+////////////////////////////////////////
+//  ENEMY FIGHTER FIGHT               ///
+//  (fn_asfFight, fn_asfFightStep,    ///
+//   fn_asfContactStep)               ///
+////////////////////////////////////////
+// The enemy air superiority fighter fights in states with habits a pilot can learn: it comes in, takes
+// its long shot, merges, then runs straight out before turning back in. It can lose sight of an aircraft
+// that stays low or behind terrain, and it goes home when it has lost its target for long enough, is out
+// of missiles, is damaged or is out of time. Values given as [a, b] are for war tier 1 and war tier 10;
+// tiers in between are spread evenly.
+Info("Initialising Ultimate: enemy fighter fight variables");
+
+A3U_asfFight_enabled       = true;  // Master toggle. false = the old behaviour: one "destroy" waypoint until the target is dead or far away.
+A3U_asfFightTick           = 1;     // Seconds between fight decisions.
+A3U_asfVectorRange         = 6000;  // Beyond this range (m) it is steered at the aircraft's position; inside it the engine AI attacks. 0 = always attack.
+A3U_asfMergeRange          = 2000;  // Inside this range (m) the fighter is in the close fight.
+A3U_asfPassRange           = 500;   // A pass = it has been inside this range (m) and the range is opening again.
+A3U_asfMergeTime           = [25, 45];     // Longest it stays in the close fight before running out anyway (s).
+A3U_asfExtendDist          = [4000, 3000]; // How far it runs out after a pass (m) before turning back in.
+A3U_asfExtendTime          = 30;    // ... or for this long (s), whichever comes first.
+A3U_asfFightTime           = [300, 600];   // Seconds it will fight one aircraft before going home.
+A3U_asfBreakOffDamage      = 0.4;   // Damage (0..1, hull, engine or fuel) at which it breaks off and goes home. 0 = never.
+// Losing the fighter. It sees an aircraft that is in line of sight and either above A3U_airJetLockBreakAlt or inside visual range.
+A3U_asfVisualRange         = 1500;  // Inside this range (m) it sees the aircraft whatever its height.
+A3U_asfSearchAfter         = 8;     // Seconds out of sight before it stops attacking and searches where it last saw the aircraft. 0 = never.
+A3U_asfLoseTime            = [30, 60];     // Seconds out of sight before it gives up and goes home. [0, 0] = never.
+A3U_asfSearchLead          = 10;    // The search point is where the aircraft would be after up to this many seconds on its last seen course.
 
 ////////////////////////////////////////
 //  FRIENDLY AI AIR CREW              ///

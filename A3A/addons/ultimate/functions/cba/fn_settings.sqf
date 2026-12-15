@@ -237,3 +237,14 @@ if (["diwako_anomalies_main"] call A3U_fnc_hasAddon) then {
     {},   // onchange
     true  // need restart
 ] call CBA_fnc_addSetting;
+
+// Per player: the on-screen air threat warnings (missile inbound, enemy radar lock, and how it ended).
+// Read by A3A_fnc_airThreatHUD. The server-wide switch is A3U_missileHUD_enabled (fn_initVarUltimate.sqf).
+[
+    "A3U_setting_missileWarning",
+    "CHECKBOX",
+    ["$STR_A3U_setting_missileWarning", "$STR_A3U_setting_missileWarning_desc"],
+    _settingHeader,
+    true, // default
+    false // not global: every player chooses for themselves
+] call CBA_fnc_addSetting;

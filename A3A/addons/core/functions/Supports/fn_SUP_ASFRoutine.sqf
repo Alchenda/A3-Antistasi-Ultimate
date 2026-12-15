@@ -37,6 +37,9 @@ private _group = [_side, _plane] call A3A_fnc_createVehicleCrew;
 _group deleteGroupWhenEmpty true;
 [-10 * count units _group, _side, _resPool] call A3A_fnc_addEnemyResources;
 
+// Weapons discipline: load by war tier, missiles held until the rules allow a shot. Follows A3U_asfTarget.
+[_plane] spawn A3A_fnc_asfFireControl;
+
 _plane addEventHandler ["Killed", {
     params ["_plane"];
     ["TaskSucceeded", ["", localize "STR_notifiers_fighter_killed"]] remoteExec ["BIS_fnc_showNotification", teamPlayer];
@@ -57,11 +60,17 @@ private _remTargets = 2;
 private _timeout = time + 900;
 private _currentlyAttacking = false;
 private _targetObj = objNull;
+private _nextThreatCall = 0;
+private _goHome = false;
 while {true} do
 {
     //Plane somehow destroyed or disabled
     if !(canFire _plane && side _plane == _side) exitWith {
         Info_1("%1 has been destroyed or disabled, aborting routine",_supportName);
+    };
+
+    if (_goHome) exitWith {
+        Info_1("%1 has broken off its fight, aborting routine",_supportName);
     };
 
     if (!_currentlyAttacking && _remTargets <= 0) exitWith {
@@ -84,6 +93,22 @@ while {true} do
         Debug_2("Next target for %2 is %1",_suppTarget,_supportName);
         _timeout = _timeout + 300;              // make sure it has some time to kill
 
+        // The scripted fight: attack, run out, come back, search, give up. Returns when it is over.
+        if (missionNamespace getVariable ["A3U_asfFight_enabled", true]) exitWith {
+            [_reveal, getPos _targetObj, _side, "ASF", _targetObj, 60] spawn A3A_fnc_showInterceptedSupportCall;
+
+            private _outcome = [_plane, _group, _targetObj, _suppCenter, _suppRadius] call A3A_fnc_asfFight;
+            Info_2("%1: fight over, %2",_supportName,_outcome);
+            _remTargets = _remTargets - 1;
+            _suppTarget resize 0;           // clear target array so support routines can add the next
+            _timeout = _timeout - 300;
+            // Target down: back to the patrol. Anything else: the fighter has had enough and goes home.
+            if (_outcome != "KILLED") exitWith { _goHome = true };
+            _group setCurrentWaypoint _loiterWP;
+            _group setBehaviourStrong "AWARE";
+            _group setCombatMode "YELLOW";
+        };
+
         private _attackWP = _group addWaypoint [_targetObj, 0];
         _attackWP setWaypointType "DESTROY";
         _attackWP waypointAttachVehicle _targetObj;
@@ -94,12 +119,22 @@ while {true} do
         _group setBehaviourStrong "COMBAT";
         _group setCombatMode "RED";
         _plane flyInHeight -1;          // experimental
+        _plane setVariable ["A3U_asfTarget", _targetObj];
         _currentlyAttacking = true;
 
         [_reveal, getPos _targetObj, _side, "ASF", _targetObj, 60] spawn A3A_fnc_showInterceptedSupportCall;
+
+        // Players aboard the hunted aircraft are told a fighter is on them, and where it is.
+        [_targetObj, _plane] call A3A_fnc_airThreatCall;
+        _nextThreatCall = time + (missionNamespace getVariable ["A3U_airThreatCall_interval", 20]);
     }
     else
     {
+        if (time >= _nextThreatCall) then {
+            [_targetObj, _plane] call A3A_fnc_airThreatCall;
+            _nextThreatCall = time + (missionNamespace getVariable ["A3U_airThreatCall_interval", 20]);
+        };
+
         // TODO: better evasion mechanics?
         if (!alive _targetObj or {_targetObj distance2D _suppCenter > _suppRadius and _targetObj distance2D _plane > 3000}) then
         {
@@ -118,6 +153,7 @@ while {true} do
             _group setBehaviourStrong "AWARE";
             _group setCombatMode "YELLOW";
             //_plane flyInHeight 1000;
+            _plane setVariable ["A3U_asfTarget", objNull];
             _currentlyAttacking = false;
             _timeout = _timeout - 300;
         };
@@ -127,6 +163,7 @@ while {true} do
 };
 
 _suppData set [4, 0];           // Set activesupport radius to 0, enables cleanup
+_plane setVariable ["A3U_asfTarget", objNull];
 
 [_group] spawn A3A_fnc_groupDespawner;
 [_plane] spawn A3A_fnc_vehDespawner;

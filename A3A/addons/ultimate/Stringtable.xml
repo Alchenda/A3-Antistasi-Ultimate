@@ -181,6 +181,12 @@
             <Korean>클라이언트 초기화 중 / 후에 기본 게임 모드 및 로드된 모드 정보와 관련된 팝업 메시지를 활성화합니다.</Korean>
             <Chinesesimp>在客户端初始化期间/之后启用与基本游戏模式和已加载的模组信息相关的弹出消息。</Chinesesimp>
         </Key>
+        <Key ID="STR_A3U_setting_missileWarning">
+            <Original>Show Incoming Missile Warnings</Original>
+        </Key>
+        <Key ID="STR_A3U_setting_missileWarning_desc">
+            <Original>Show the on-screen warning when a missile is fired at your aircraft or an enemy fighter is locking on to you, and how it ended. Only affects you.</Original>
+        </Key>
         <Key ID="STR_A3U_setting_enableIntroAnimation">
             <Original>Enable Intro Animation</Original>
             <French>Activer l'animation d'introduction</French>

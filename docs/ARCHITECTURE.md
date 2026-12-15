@@ -79,6 +79,75 @@
   store), guarded on the vehicle actually having a CM launcher. Runs where the vehicle is local
   (player client or owning HC), so locality-safe.
 
+- **Current design (skill-based missile defence, supersedes the dice-roll decoy for player pilots):**
+  `A3A_fnc_airDefenceInit` attaches the handlers on every machine; the server starts one
+  `A3A_fnc_airMissileTrack` per inbound missile (`A3A_fnc_airMissileIncoming` de-duplicates) and
+  evaluates `A3A_fnc_airMissileEval` every `A3U_missileTick`. A missile is beaten by flying:
+  - radar seeker: missile on the wing (within `A3U_missileNotchAngle` of the beam) with
+    countermeasures in the air for `A3U_missileNotchTime`;
+  - heat seeker: countermeasures inside `A3U_missileFlareMaxDist` while not flying straight at or
+    away from it, for `A3U_missileFlareTime`;
+  - any missile: terrain in the way (`A3U_missileMaskTime`), ground clutter for plane-fired
+    missiles (`A3U_airJetLockBreakAlt` + `A3U_missileDeckTime`, checked for the whole flight, not
+    only at launch), or no longer gaining on the aircraft (`A3U_missileOutrun*`).
+  A beaten missile is turned away by script (`A3A_fnc_airMissileSteer`: seeker cleared every tick,
+  velocity swung `A3U_missileDeflectAngle` off the aircraft). Measured on the test server:
+  `setMissileTarget objNull` + `setMissileTargetPos`, as the legacy decoy does, leaves an AMRAAM-D
+  pointing at the aircraft and it passes within metres. The crew see a running
+  warning (seeker, clock direction, time to impact, what to do, progress) and the result
+  (`A3A_fnc_airThreatHUD`), and are told when a fighter commits to them (`A3A_fnc_airThreatCall`,
+  from `fn_SUP_ASFRoutine`). AI-flown friendly aircraft keep the `A3U_airFlareDecoyChance` roll.
+  `A3U_missileDefence_enabled = false` restores the earlier behaviour. Test gate:
+  `Tools\airdef_selftest\run_selftest.ps1` (rules with synthetic vectors, seeker classification,
+  and AI jets firing a real missile on a local dedicated server; it cannot cover the crew display
+  or a missile owned by another machine). Each player can hide the warning for themselves:
+  Addon Options > [Antistasi Ultimate] > "Show Incoming Missile Warnings"
+  (`A3U_setting_missileWarning`, a per-client CBA setting in `ultimate\functions\cba\fn_settings.sqf`).
+
+- **Enemy fighter weapons discipline (`A3A_fnc_asfFireControl`, spawned by `fn_SUP_ASFRoutine`):**
+  the engine AI still flies the fighter and uses its gun, but every air-to-air missile is held
+  (pylon emptied with `setAmmoOnPylon`) and handed back one round at a time when the rules allow,
+  fired with `fireAtTarget`. Measured on the test server: the AI never fires a held missile, and a
+  round handed back with `fireAtTarget` leaves within half a second, guided, even with the target
+  far off the nose - so the cone check is the script's job. A round only leaves from the pylon the
+  launcher is loaded from (the first one carrying that weapon), so every shot of a kind goes
+  through that pylon.
+  - Load by war tier: `A3U_asfRadarByTier` / `A3U_asfIRByTier` (no radar missiles before tier 4).
+  - Radar shot: jets only (never helicopters or aircraft slower than `A3U_asfRadarMinTargetSpeed`),
+    between `A3U_asfRadarMinRange` and `A3U_asfRadarMaxRange`, after a lock built by
+    `A3A_fnc_asfLockStep` over `A3U_asfLockTime` (clear line of sight, target inside
+    `A3U_asfRadarCone`, target above `A3U_airJetLockBreakAlt`). The hunted crew see the lock build
+    (`A3A_fnc_airThreatHUD` "LOCK") and can break it.
+  - Heat seeker: inside `A3U_asfIRMaxRange`, target inside `A3U_asfIRCone` for `A3U_asfIRTime`.
+  - One missile in the air at a time and `A3U_asfShotGap` seconds between launches.
+  `A3U_asfFireControl_enabled = false` leaves the engine in charge. Aircraft whose missiles are not
+  on pylons are not covered. Covered by the same test gate.
+
+- **Enemy fighter fight (`A3A_fnc_asfFight`, called by `fn_SUP_ASFRoutine` for each target):** the
+  fighter no longer sits on one "destroy" waypoint until its target is dead. The fight runs in
+  states decided by `A3A_fnc_asfFightStep` (pure, driven with made-up numbers in the test gate):
+  - INGRESS / LONGSHOT / MERGE: it attacks. Beyond `A3U_asfVectorRange` it is steered at the
+    aircraft with a move waypoint (measured: past about 12 km the engine loses a revealed aircraft
+    within seconds and ticks a "destroy" waypoint off); inside it the engine AI attacks. MERGE
+    starts inside `A3U_asfMergeRange`.
+  - EXTEND: after a pass (inside `A3U_asfPassRange`, then opening) or `A3U_asfMergeTime` in the
+    close fight it runs straight out to `A3U_asfExtendDist`, careless and holding fire, before
+    turning back in. This is the hunted pilot's window. Measured: a jet in combat mode ignores a
+    move waypoint, so running out needs careless + hold fire; back in combat it is nose-on in
+    about 12 s.
+  - SEARCH: `A3A_fnc_asfContactStep` counts how long the fighter has gone without seeing the
+    aircraft (line of sight, and above `A3U_airJetLockBreakAlt` or inside `A3U_asfVisualRange`).
+    After `A3U_asfSearchAfter` it stops attacking and orbits where the aircraft was heading;
+    seen again, it attacks again.
+  - RTB: lost for `A3U_asfLoseTime` (or outrun out of the support zone), out of missiles, damaged
+    past `A3U_asfBreakOffDamage`, or past `A3U_asfFightTime`. The fighter flies home and every
+    rebel gets a notice, as for a fighter shot down. A killed target sends it back to its patrol.
+  Values given as `[a, b]` are for war tier 1 and 10. The hunted crew are told when it runs out
+  and when it loses them (`A3A_fnc_airThreatHUD` "FIGHTER"). `A3U_asfFight_enabled = false`
+  restores the single waypoint. Covered by the same test gate with real jets (a whole fight, losing
+  the fighter, damage, kill, out of missiles, a 15 km ingress); the support routine itself and
+  everything a player sees are not.
+
 ### 5. Enemy AI spots/tracks player aircraft as well at night as at noon
 
 - **The gap:** nothing in the mod ties aircraft detection to darkness. A flying player aircraft is

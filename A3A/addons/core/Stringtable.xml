@@ -7111,5 +7111,112 @@
                 <Turkish>YK (Yüksek Komuta) kontrollü mangalardaki araç yönetimiyle ilgili seçenekler</Turkish>
             </Key>
         </Container>
+        <Container name="A3U_air">
+            <Key ID="STR_A3U_air_bandit">
+                <Original>Enemy fighter hunting you: bearing %1, %2 km</Original>
+            </Key>
+            <Key ID="STR_A3U_air_fighter_extend">
+                <Original>Enemy fighter is breaking away to set up another pass</Original>
+            </Key>
+            <Key ID="STR_A3U_air_fighter_lost">
+                <Original>Enemy fighter has lost sight of you. Stay low or behind terrain</Original>
+            </Key>
+            <Key ID="STR_A3U_air_fighter_rtb_evaded">
+                <Original>Enemy fighter lost its target and is returning to base</Original>
+            </Key>
+            <Key ID="STR_A3U_air_fighter_rtb_winchester">
+                <Original>Enemy fighter is out of missiles and returning to base</Original>
+            </Key>
+            <Key ID="STR_A3U_air_fighter_rtb_damaged">
+                <Original>Enemy fighter is damaged and breaking off</Original>
+            </Key>
+            <Key ID="STR_A3U_air_fighter_rtb_time">
+                <Original>Enemy fighter is low on fuel and returning to base</Original>
+            </Key>
+            <Key ID="STR_A3U_air_missile_radar">
+                <Original>RADAR MISSILE</Original>
+            </Key>
+            <Key ID="STR_A3U_air_missile_ir">
+                <Original>HEAT SEEKER</Original>
+            </Key>
+            <Key ID="STR_A3U_air_missile_other">
+                <Original>MISSILE</Original>
+            </Key>
+            <Key ID="STR_A3U_air_clock">
+                <Original>%1 o'clock</Original>
+            </Key>
+            <Key ID="STR_A3U_air_high">
+                <Original>high</Original>
+            </Key>
+            <Key ID="STR_A3U_air_low">
+                <Original>low</Original>
+            </Key>
+            <Key ID="STR_A3U_air_more">
+                <Original>+%1 more</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_masked">
+                <Original>Terrain is masking you - stay behind it</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_deck">
+                <Original>In ground clutter - stay low</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_other">
+                <Original>Break hard or put terrain in the way</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_late">
+                <Original>Too close for countermeasures - break hard</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_radar_turn">
+                <Original>Turn until it is on your wing (3 or 9 o'clock)</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_radar_cm">
+                <Original>On the beam - release countermeasures</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_radar_hold">
+                <Original>Hold the beam and keep dispensing</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_ir_turn">
+                <Original>Turn across it - do not fly straight at or away from it</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_ir_wait">
+                <Original>Hold the turn - flare when it gets close</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_ir_cm">
+                <Original>Release flares now</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_ir_hold">
+                <Original>Flares working - keep turning</Original>
+            </Key>
+            <Key ID="STR_A3U_air_lock">
+                <Original>ENEMY RADAR LOCKING</Original>
+            </Key>
+            <Key ID="STR_A3U_air_advice_lock">
+                <Original>Break line of sight, get below %1 m, or get out from in front of it</Original>
+            </Key>
+            <Key ID="STR_A3U_air_end_unlock">
+                <Original>RADAR LOCK BROKEN</Original>
+            </Key>
+            <Key ID="STR_A3U_air_end_beam">
+                <Original>MISSILE DEFEATED - lock broken on the beam</Original>
+            </Key>
+            <Key ID="STR_A3U_air_end_flare">
+                <Original>MISSILE DEFEATED - decoyed by flares</Original>
+            </Key>
+            <Key ID="STR_A3U_air_end_terrain">
+                <Original>MISSILE DEFEATED - masked by terrain</Original>
+            </Key>
+            <Key ID="STR_A3U_air_end_deck">
+                <Original>MISSILE DEFEATED - lost in ground clutter</Original>
+            </Key>
+            <Key ID="STR_A3U_air_end_outrun">
+                <Original>MISSILE DEFEATED - out of energy</Original>
+            </Key>
+            <Key ID="STR_A3U_air_end_missed">
+                <Original>MISSILE EVADED</Original>
+            </Key>
+            <Key ID="STR_A3U_air_end_hit">
+                <Original>MISSILE HIT</Original>
+            </Key>
+        </Container>
     </Package>
 </Project>

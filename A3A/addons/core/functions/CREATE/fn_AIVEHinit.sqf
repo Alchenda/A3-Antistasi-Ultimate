@@ -36,43 +36,23 @@ _veh setVehicleReportOwnPosition true;
 
 // Friendly aircraft missile defence. Attached here - BEFORE the already-initialised early-exit below, and
 // keyed on isKindOf "Air" rather than faction vehicle-list membership - so EVERY teamPlayer aircraft gets
-// it, including captured, pre-placed, re-initialised, or non-faction-listed airframes that the old
-// placement (deep in the first-init-only air branch) silently skipped. Idempotent via A3U_airDefenceInit.
-// Runs where the vehicle is local (player client or owning HC). Tunables: fn_initVarUltimate.sqf (A3U_air*).
-if (_side == teamPlayer && {_veh isKindOf "Air"} && {!(_veh getVariable ["A3U_airDefenceInit", false])}) then {
-	_veh setVariable ["A3U_airDefenceInit", true];
-
-	// Look-down defeat (automatic, independent of countermeasures): hugging the deck below
-	// A3U_airJetLockBreakAlt breaks a jet-fired missile's lock via terrain/ground clutter.
-	_veh addEventHandler ["IncomingMissile", {
-		params ["_veh", "_ammo", "_firedBy"];
-		private _breakAlt = missionNamespace getVariable ["A3U_airJetLockBreakAlt", 50];
-		if (_breakAlt > 0 && {!isNull _firedBy} && {_firedBy isKindOf "Plane"} && {((getPosATL _veh) select 2) < _breakAlt}) then {
-			[_veh] spawn A3A_fnc_decoyIncomingMissile;
-		};
-	}];
-
-	// Countermeasure-driven decoy: the active missile defeat fires only when the aircraft actually
-	// ejects a flare/chaff round - detected by launcher, ammo class, or ammo name, so vanilla and
-	// modded countermeasures all count. Each deployment rolls A3U_airFlareDecoyChance; on success the
-	// inbound missile is steered off. Fires for AI pilots too (they pop countermeasures when locked).
-	// The cooldown (A3U_decoyBurstCooldown) collapses one multi-round burst into a single decoy window.
-	_veh addEventHandler ["Fired", {
-		params ["_veh", "_weapon", "_muzzle", "_mode", "_ammo"];
-		private _ammoL = toLower _ammo;
-		private _isCM = _weapon isKindOf ["CMFlareLauncher", configFile >> "CfgWeapons"]
-			|| {_weapon isKindOf ["CMDispenserLauncher", configFile >> "CfgWeapons"]}
-			|| {_ammo isKindOf ["FlareCore", configFile >> "CfgAmmo"]}
-			|| {_ammo isKindOf ["ChaffCore", configFile >> "CfgAmmo"]}
-			|| {_ammoL find "flare" >= 0}
-			|| {_ammoL find "chaff" >= 0};
-		if !(_isCM) exitWith {};
-		if ((_veh getVariable ["A3U_decoyCooldown", 0]) > time) exitWith {};   // one decoy window per burst
-		_veh setVariable ["A3U_decoyCooldown", time + (missionNamespace getVariable ["A3U_decoyBurstCooldown", 3])];
-		if (random 1 <= (missionNamespace getVariable ["A3U_airFlareDecoyChance", 0.9])) then {
-			[_veh] spawn A3A_fnc_decoyIncomingMissile;
-		};
-	}];
+// it, including captured, pre-placed, re-initialised, or non-faction-listed airframes.
+// The handlers live in A3A_fnc_airDefenceInit and are attached on every machine (it is safe to repeat):
+// the launch warning is raised where the shooter is simulated, the countermeasure shot is acted on where
+// the aircraft is flown, and the server tracks each missile. Late joiners get it from the JIP queue, which
+// is cleared again when the aircraft is deleted. Tunables: fn_initVarUltimate.sqf (A3U_missile*, A3U_air*).
+if (_side == teamPlayer && {_veh isKindOf "Air"}) then {
+	[_veh] call A3A_fnc_airDefenceInit;
+	if (isMultiplayer && {!(_veh getVariable ["A3U_airDefenceSent", false])}) then {
+		_veh setVariable ["A3U_airDefenceSent", true];
+		private _jipId = "A3U_airDef_" + (netId _veh);
+		_veh setVariable ["A3U_airDefenceJip", _jipId];
+		[_veh] remoteExecCall ["A3A_fnc_airDefenceInit", 0, _jipId];
+		_veh addEventHandler ["Deleted", {
+			params ["_veh"];
+			remoteExecCall ["", _veh getVariable ["A3U_airDefenceJip", ""]];
+		}];
+	};
 };
 
 // Unlimited ammo for rebel-owned SAM launchers (MIM-145 / S-750 and template variants): rebels have no way to

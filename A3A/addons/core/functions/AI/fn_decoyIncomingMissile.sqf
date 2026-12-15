@@ -14,9 +14,12 @@ Author: Antistasi Ultimate
     retarget is applied on the machine that owns each missile (direct if local, otherwise remoteExec'd to its
     owner). CfgRemoteExec is open on this mission, so no whitelisting is required.
 
-    Triggered by the caller (fn_AIVEHinit: a countermeasure deployment that won its success roll, or the
-    low-altitude look-down rule); once called, every qualifying inbound missile during the tracking window is
-    redirected.
+    Legacy path: only used while A3U_missileDefence_enabled is false. The default defence tracks each
+    missile individually instead (A3A_fnc_airMissileTrack).
+
+    Triggered by the caller (A3A_fnc_airDefenceInit: a countermeasure deployment that won its success roll,
+    or the low-altitude look-down rule); once called, every qualifying inbound missile during the tracking
+    window is redirected.
 
 Arguments:
     <OBJECT> The aircraft being protected.
